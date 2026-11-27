@@ -1,0 +1,105 @@
+---
+name: seo-storefront
+description: กฎการสร้างหน้าบ้าน /shopping/** ของ shopping-dosc-groups ให้ได้ SEO สูงสุด — generateMetadata, canonical, JSON-LD (Article, Product, Review, ItemList, BreadcrumbList), sitemap.ts/robots.ts, URL ภาษาไทย, caching/ISR และ next/image. ใช้เมื่อสร้างหรือแก้ไฟล์ใน src/app/(public)/, src/components/(layout|home|article|product|brand|coupon|seo)/ หรือ src/lib/seo.ts.
+---
+
+# SEO Storefront (`/shopping/**`)
+
+## หลักการ
+
+1. ทุกหน้าเป็น **Server Component** และ render เนื้อหาหลักเป็น HTML ครบตั้งแต่ request แรก — ห้ามดึงเนื้อหาหลักด้วย `useEffect`
+2. ทุกหน้ามี `<h1>` เดียว, breadcrumb, canonical และ metadata ที่ไม่ซ้ำกับหน้าอื่น
+3. Client component ใช้เฉพาะส่วนโต้ตอบ (ปุ่มคัดลอกโค้ดคูปอง, แท็บ, carousel) และต้องเป็น leaf
+
+## Routes
+
+| Route | ข้อมูลหลัก | Cache |
+|---|---|---|
+| `/shopping` | trending (viewCount), แบรนด์ดัง (`isFeatured`), บทความแนะนำ | `revalidate = 300` |
+| `/shopping/all-latest` | บทความล่าสุด + pagination (`?page=`) | `revalidate = 300` |
+| `/shopping/reviews` · `/promotion` | กรอง `type` | `revalidate = 600` |
+| `/shopping/coupon` | `isActive && expiresAt > now` | `revalidate = 600` |
+| `/shopping/[category]` | `generateStaticParams` จาก `CATEGORIES`; slug ไม่รู้จัก → `notFound()` | `revalidate = 600` |
+| `/shopping/[category]/[id]` | บทความ + ArticleProduct เรียงตาม `sortOrder` | `revalidate = 3600` + `revalidatePath` ตอนแก้ใน CMS |
+| `/shopping/mall/[brand]` | brand + products + articles | `revalidate = 3600` |
+| `/shopping/tags/[tag]` | `decodeURIComponent(tag)` แล้วหา `Tag.slug` | `revalidate = 3600` |
+
+### หน้าบทความ `/shopping/[category]/[id]`
+
+```ts
+type Props = { params: Promise<{ category: string; id: string }> };
+```
+
+- ตรวจ `id` ด้วย `/^\d+$/` และต้อง `>= 1000000` ไม่งั้น `notFound()`
+- บทความไม่ได้ publish หรือ `publishedAt > now` → `notFound()`
+- ถ้า `params.category !== article.category.slug` ให้ `permanentRedirect(articlePath(article.category.slug, article.id))` เพื่อไม่ให้เกิด duplicate content
+- เพิ่ม `viewCount` ใน `after()` ไม่ block การ render
+- ใช้ `React.cache()` ห่อ query บทความ เพื่อให้ `generateMetadata` กับ page ใช้ผลลัพธ์เดียวกัน
+
+## Metadata
+
+- ใช้ `buildMetadata()` จาก `src/lib/seo.ts` เสมอ (มี canonical, OpenGraph, Twitter ครบ)
+- root layout กำหนด `metadataBase: new URL(siteConfig.url)` และ `title.template: "%s | <ชื่อเว็บ>"`; `<html lang="th">`
+- title ≤ 60 ตัวอักษร, description 120–160 ตัวอักษร; ใช้ `seoTitle`/`seoDescription` ก่อน ถ้าไม่มีให้ใช้ `title`/`excerpt`
+- หน้า pagination `?page=2+` ให้ canonical ชี้ไปที่ตัวเองพร้อม `?page=N` (ไม่ใช่หน้าแรก)
+- หน้าค้นหา/หน้าที่ไม่มีผลลัพธ์ และ tag ที่มีบทความน้อยกว่า 2 บทความ → `noIndex: true`
+- รูป OG ของบทความ: ใช้ `coverImage` หรือ `opengraph-image.tsx` (1200×630)
+
+## JSON-LD
+
+render ด้วย `<JsonLd data={...} />` (`src/components/seo/JsonLd.tsx`) ซึ่งใช้ `<script type="application/ld+json">` และ escape `<` เป็น `<` เสมอ
+
+| หน้า | Schema |
+|---|---|
+| ทุกหน้า | `BreadcrumbList` (`breadcrumbJsonLd`) |
+| หน้าแรก | `WebSite` + `Organization` |
+| บทความ `GUIDE` / `PROMOTION` | `Article` (`articleJsonLd`) |
+| บทความ `REVIEW` แบบสินค้าตัวเดียว | `Review` ที่มี `itemReviewed: Product` |
+| บทความ `REVIEW` แบบจัดอันดับ (Top N) | `Article` + `ItemList` ของ `Product` เรียงตาม `sortOrder` |
+| หน้าแบรนด์ | `Brand` / `Organization` + `ItemList` |
+
+กฎของ Product/Review (ป้องกัน Google manual action):
+- `offers` ต้องมี `price`, `priceCurrency: "THB"`, `availability`, `url` (ใช้ URL ของหน้าเรา ไม่ใช่ลิงก์ affiliate)
+- **ห้ามแต่ง `aggregateRating`** — ใส่ได้เฉพาะเมื่อมีข้อมูลคะแนนจริงในระบบ
+- `reviewRating` ใส่ได้เมื่อบทความให้คะแนนจริง และค่าต้องตรงกับที่แสดงบนหน้า
+- `author` ต้องเป็นบุคคลหรือองค์กรจริง (`authorName`)
+
+## Sitemap & Robots
+
+- `src/app/sitemap.ts` — static pages + categories + brands + tags ที่มีบทความ + บทความที่ publish แล้ว; `revalidate = 3600`
+- เกิน ~45,000 URL ให้เปลี่ยนเป็น `generateSitemaps()` แบ่งตาม id ช่วงละ 40,000
+- `robots.ts` ต้อง disallow `/admin/`, `/go/`, `/api/`
+- ใส่ URL ของ tag ด้วย `tagPath()` (encode ภาษาไทยให้แล้ว)
+
+## URL ภาษาไทย
+
+- slug หมวดหมู่/แบรนด์ใช้ภาษาอังกฤษ kebab-case; slug แท็กเป็นภาษาไทยได้
+- รับค่าจาก params: `const slug = decodeURIComponent(tag)` แล้ว `.normalize("NFC")` ก่อน query
+- สร้างลิงก์: ใช้ `tagPath(slug)` เสมอ ห้ามใส่ภาษาไทยดิบใน `href`
+- ห้ามมีช่องว่างใน slug (แทนด้วย `-`)
+
+## รูปภาพ
+
+- ใช้ `next/image` ทุกจุด และกำหนดโดเมนรูปภายนอกใน `images.remotePatterns` ของ `next.config.ts`
+- รูป hero/cover ที่อยู่ above-the-fold: `priority` (หรือ `fetchPriority="high"`) และ `sizes` ที่ถูกต้อง
+- รูปในการ์ด: กำหนด `sizes` เช่น `"(max-width: 768px) 50vw, 25vw"` ห้ามปล่อย default `100vw`
+- กำหนด `width`/`height` หรือใช้ `fill` + container ที่มี aspect-ratio เพื่อกัน CLS
+- `alt` ภาษาไทยที่อธิบายภาพ (ใช้ `coverImageAlt` ถ้ามี)
+
+## ลิงก์ Affiliate บนหน้าบ้าน
+
+```tsx
+<a href={goPath(product.id, article.id)} rel="sponsored nofollow noopener" target="_blank">
+```
+
+- ใช้ `<AffiliateButton>` เท่านั้น และห้ามลิงก์ไป `affiliateUrl` ตรง ๆ
+- แสดงคำเปิดเผย (disclosure) ว่าเว็บไซต์อาจได้รับค่าคอมมิชชันในทุกบทความที่มีลิงก์ affiliate
+
+## Checklist ก่อนส่งงานหน้าใหม่
+
+- [ ] มี `generateMetadata` และ canonical
+- [ ] มี `<h1>` เดียว + breadcrumb + JSON-LD
+- [ ] ไม่มี client fetch สำหรับเนื้อหาหลัก
+- [ ] รูปทุกภาพมี `sizes` และ `alt`
+- [ ] slug/id ที่ไม่ถูกต้อง → `notFound()`
+- [ ] `npx tsc --noEmit && npm run lint && npm run build` ผ่าน
