@@ -46,17 +46,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const article = id ? await getArticleById(id) : null;
   if (!article) return {};
 
-  return buildMetadata({
+  const metadata = buildMetadata({
     title: article.seoTitle ?? article.title,
     description: article.seoDescription ?? article.excerpt,
     path: articlePath(article.category.slug, article.id),
-    image: article.coverImage,
-    imageAlt: article.coverImageAlt,
     type: "article",
     publishedTime: article.publishedAt,
     modifiedTime: article.updatedAt,
     tags: article.tags.map((t) => t.name),
   });
+  // og:image มาจาก ./opengraph-image.tsx (URL มี hash ที่ Next สร้างเอง) → ไม่กำหนด images เอง
+  // twitter:image ไม่ใส่ → Twitter/X ใช้ og:image แทนตามมาตรฐาน
+  const { images: _ogImages, ...openGraph } = metadata.openGraph ?? {};
+  return {
+    ...metadata,
+    openGraph,
+    twitter: { card: "summary_large_image", title: metadata.title ?? undefined, description: metadata.description ?? undefined },
+  };
 }
 
 export default async function ArticlePage({ params }: Props) {

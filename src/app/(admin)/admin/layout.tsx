@@ -8,7 +8,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  // TODO(Phase 4): await requireAdmin() + AdminSidebar
+export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-muted/30">{children}</div>;
 }

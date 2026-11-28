@@ -8,6 +8,7 @@ set -euo pipefail
 mkdir -p \
   prisma/migrations prisma/sql \
   public/images \
+  public/fonts \
   scripts \
   src/generated \
   src/types \
@@ -19,15 +20,16 @@ mkdir -p \
   "src/app/(public)/shopping/tags/[tag]" \
   "src/app/(public)/shopping/[category]/[id]" \
   "src/app/(admin)/admin/login" \
-  "src/app/(admin)/admin/dashboard" \
-  "src/app/(admin)/admin/articles/new" \
-  "src/app/(admin)/admin/articles/[id]/edit" \
-  "src/app/(admin)/admin/products/new" \
-  "src/app/(admin)/admin/products/[id]/edit" \
-  "src/app/(admin)/admin/brands/new" \
-  "src/app/(admin)/admin/brands/[id]/edit" \
-  "src/app/(admin)/admin/coupons/new" \
-  "src/app/(admin)/admin/coupons/[id]/edit" \
+  "src/app/(admin)/admin/(protected)/dashboard" \
+  "src/app/(admin)/admin/(protected)/articles/new" \
+  "src/app/(admin)/admin/(protected)/articles/[id]/edit" \
+  "src/app/(admin)/admin/(protected)/products/new" \
+  "src/app/(admin)/admin/(protected)/products/[id]/edit" \
+  "src/app/(admin)/admin/(protected)/brands/new" \
+  "src/app/(admin)/admin/(protected)/brands/[id]/edit" \
+  "src/app/(admin)/admin/(protected)/coupons/new" \
+  "src/app/(admin)/admin/(protected)/coupons/[id]/edit" \
+  src/components/admin/editor \
   "src/app/go/[productId]" \
   "src/app/api/views/[id]" \
   src/components/layout \
@@ -80,26 +82,28 @@ touch \
   "src/app/(public)/shopping/tags/[tag]/page.tsx" \
   "src/app/(public)/shopping/[category]/page.tsx" \
   "src/app/(public)/shopping/[category]/not-found.tsx" \
-  "src/app/(public)/shopping/[category]/[id]/page.tsx"
+  "src/app/(public)/shopping/[category]/[id]/page.tsx" \
+  "src/app/(public)/shopping/[category]/[id]/opengraph-image.tsx"
 
 # ---------- App: (admin) ----------
 touch \
   "src/app/(admin)/admin/layout.tsx" \
-  "src/app/(admin)/admin/page.tsx" \
   "src/app/(admin)/admin/login/page.tsx" \
-  "src/app/(admin)/admin/dashboard/page.tsx" \
-  "src/app/(admin)/admin/articles/page.tsx" \
-  "src/app/(admin)/admin/articles/new/page.tsx" \
-  "src/app/(admin)/admin/articles/[id]/edit/page.tsx" \
-  "src/app/(admin)/admin/products/page.tsx" \
-  "src/app/(admin)/admin/products/new/page.tsx" \
-  "src/app/(admin)/admin/products/[id]/edit/page.tsx" \
-  "src/app/(admin)/admin/brands/page.tsx" \
-  "src/app/(admin)/admin/brands/new/page.tsx" \
-  "src/app/(admin)/admin/brands/[id]/edit/page.tsx" \
-  "src/app/(admin)/admin/coupons/page.tsx" \
-  "src/app/(admin)/admin/coupons/new/page.tsx" \
-  "src/app/(admin)/admin/coupons/[id]/edit/page.tsx"
+  "src/app/(admin)/admin/(protected)/layout.tsx" \
+  "src/app/(admin)/admin/(protected)/page.tsx" \
+  "src/app/(admin)/admin/(protected)/dashboard/page.tsx" \
+  "src/app/(admin)/admin/(protected)/articles/page.tsx" \
+  "src/app/(admin)/admin/(protected)/articles/new/page.tsx" \
+  "src/app/(admin)/admin/(protected)/articles/[id]/edit/page.tsx" \
+  "src/app/(admin)/admin/(protected)/products/page.tsx" \
+  "src/app/(admin)/admin/(protected)/products/new/page.tsx" \
+  "src/app/(admin)/admin/(protected)/products/[id]/edit/page.tsx" \
+  "src/app/(admin)/admin/(protected)/brands/page.tsx" \
+  "src/app/(admin)/admin/(protected)/brands/new/page.tsx" \
+  "src/app/(admin)/admin/(protected)/brands/[id]/edit/page.tsx" \
+  "src/app/(admin)/admin/(protected)/coupons/page.tsx" \
+  "src/app/(admin)/admin/(protected)/coupons/new/page.tsx" \
+  "src/app/(admin)/admin/(protected)/coupons/[id]/edit/page.tsx"
 
 # ---------- Components ----------
 touch \
@@ -132,23 +136,43 @@ touch \
   src/components/ui/EmptyState.tsx \
   src/components/ui/Pagination.tsx \
   src/components/ui/SectionHeading.tsx \
-  src/components/admin/AdminPlaceholder.tsx \
-  src/components/admin/AdminSidebar.tsx \
-  src/components/admin/DataTable.tsx \
+  src/components/ui/button.tsx \
+  src/components/ui/input.tsx \
+  src/components/ui/badge.tsx \
+  src/components/ui/card.tsx \
+  src/components/ui/table.tsx \
+  src/components/admin/AdminNav.tsx \
+  src/components/admin/AdminPager.tsx \
+  src/components/admin/PageHeader.tsx \
   src/components/admin/StatCard.tsx \
+  src/components/admin/RowAction.tsx \
+  src/components/admin/LoginForm.tsx \
+  src/components/admin/form-fields.tsx \
+  src/components/admin/use-action-form.ts \
+  src/components/admin/TagInput.tsx \
   src/components/admin/ArticleForm.tsx \
-  src/components/admin/BlockEditor.tsx \
-  src/components/admin/ProductPicker.tsx \
   src/components/admin/ProductForm.tsx \
   src/components/admin/BrandForm.tsx \
   src/components/admin/CouponForm.tsx \
-  src/components/admin/ImageUploader.tsx
+  src/components/admin/editor/BlockEditor.tsx \
+  src/components/admin/editor/EditorToolbar.tsx \
+  src/components/admin/editor/ProductPickerDialog.tsx \
+  src/components/admin/editor/AffiliateProductView.tsx \
+  src/components/admin/editor/affiliate-product-extension.ts
 
 # ---------- Lib ----------
 touch \
   src/lib/prisma.ts \
   src/lib/seo.ts \
   src/lib/auth.ts \
+  src/lib/session.ts \
+  src/lib/action-utils.ts \
+  src/lib/revalidate.ts \
+  src/lib/image-hosts.ts \
+  src/lib/datetime.ts \
+  src/lib/og.tsx \
+  src/lib/queries/admin.ts \
+  src/lib/validations/common.ts \
   src/lib/utils.ts \
   src/lib/pagination.ts \
   src/lib/constants/labels.ts \
@@ -171,7 +195,6 @@ touch \
   src/actions/product.actions.ts \
   src/actions/brand.actions.ts \
   src/actions/coupon.actions.ts \
-  src/actions/tag.actions.ts \
   src/actions/auth.actions.ts
 
 # ---------- Types ----------

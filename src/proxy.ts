@@ -1,21 +1,27 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { ADMIN_SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 
 /**
- * ด่านแรกของ /admin/** — ตรวจแค่ว่ามี session cookie (ไม่ query DB)
- * การตรวจสิทธิ์จริงอยู่ที่ requireAdmin() ใน layout และทุก Server Action (Phase 4)
- * ปัจจุบันยังไม่มีระบบ login → ทุกหน้าใน /admin ยกเว้น /admin/login จะถูกส่งไปหน้า login (deny by default)
+ * ชั้นที่ 1 ของการป้องกัน /admin/** — ตรวจลายเซ็น JWT ใน cookie (ไม่ query DB)
+ * ชั้นที่ 2-3: requireAdmin() ใน (protected)/layout.tsx และทุก Server Action
  */
-const ADMIN_SESSION_COOKIE = "admin_session";
-
-export function proxy(request: NextRequest): NextResponse {
+export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
-  if (pathname === "/admin/login") return NextResponse.next();
+  const authed = await verifySessionToken(request.cookies.get(ADMIN_SESSION_COOKIE)?.value);
 
-  if (!request.cookies.has(ADMIN_SESSION_COOKIE)) {
+  if (pathname === "/admin/login") {
+    // login อยู่แล้ว → ไป dashboard
+    return authed ? NextResponse.redirect(new URL("/admin/dashboard", request.url)) : NextResponse.next();
+  }
+
+  if (!authed) {
     const loginUrl = new URL("/admin/login", request.url);
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const response = NextResponse.redirect(loginUrl);
+    response.cookies.delete(ADMIN_SESSION_COOKIE); // ล้าง token ที่หมดอายุ/ปลอม
+    return response;
   }
+
   return NextResponse.next();
 }
 

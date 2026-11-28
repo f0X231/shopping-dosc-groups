@@ -36,7 +36,9 @@ src/app/
 │   ├── tags/[tag]/               แท็กภาษาไทย (decodeURIComponent)
 │   └── [category]/               12 หมวดหลัก (ดู src/lib/constants/categories.ts)
 │       └── [id]/                 บทความ — id เป็นตัวเลข เริ่มที่ 1000000
-├── (admin)/admin/                CMS: dashboard, articles, products, brands, coupons
+├── (admin)/admin/                CMS
+│   ├── login/                    หน้า login (นอก protected)
+│   └── (protected)/              requireAdmin() ใน layout: dashboard, articles, products, brands, coupons
 ├── go/[productId]/route.ts       Click tracking → 302 ไป affiliateUrl
 ├── sitemap.ts  robots.ts
 ```
@@ -53,14 +55,14 @@ src/app/
 - **Server Components เป็นค่าเริ่มต้น** ใส่ `'use client'` เฉพาะ component ที่ต้องใช้ state, effect, event handler หรือ browser API และทำให้ client component เล็กที่สุด (leaf)
 - **อ่านข้อมูล** ผ่านฟังก์ชันใน `src/lib/queries/*` (มี `import "server-only"`) ห้ามเรียก `prisma` ใน component โดยตรง
 - **เขียนข้อมูล** ผ่าน Server Actions ใน `src/actions/*.actions.ts` เท่านั้น ทุก action ต้อง:
-  1. ตรวจสิทธิ์ admin ก่อน (`requireAdmin()` จาก `src/lib/auth.ts`)
+  1. ตรวจสิทธิ์ admin ก่อน (`requireAdmin()` จาก `src/lib/auth.ts`) — ไม่มีข้อยกเว้น รวมถึง action ที่แค่อ่านข้อมูล
   2. validate input ด้วย zod schema จาก `src/lib/validations/*`
   3. คืนค่าเป็น `ActionResult<T>` (`src/types/action-result.ts`) ไม่ throw ไปถึง client
-  4. เรียก `revalidatePath` / `revalidateTag` ของหน้าที่ได้รับผลกระทบ
+  4. เรียก helper ใน `src/lib/revalidate.ts` เพื่อ revalidate หน้าที่ได้รับผลกระทบ
 - **ห้ามใช้ `any`** ให้ใช้ `unknown` แล้ว narrow, หรือใช้ type จาก Prisma (`Prisma.ArticleGetPayload<...>`)
 - ห้ามใช้ `@ts-ignore`; ถ้าจำเป็นจริงให้ใช้ `@ts-expect-error` พร้อมเหตุผล
 - เงินเป็น `Decimal` ใน DB — แปลงเป็น string/number ที่ขอบเขต query ก่อนส่งให้ client component
-- รูปภาพใช้ `next/image` เสมอ (`alt` ภาษาไทยที่สื่อความหมาย)
+- รูปภาพใช้ `next/image` เสมอ (`alt` ภาษาไทยที่สื่อความหมาย); โดเมนรูปภายนอกเพิ่มที่ `src/lib/image-hosts.ts` เท่านั้น
 - ข้อความที่ผู้ใช้เห็นเป็นภาษาไทย; ชื่อตัวแปร/ฟังก์ชัน/คอมเมนต์โค้ดเป็นภาษาอังกฤษหรือไทยก็ได้ แต่ให้สม่ำเสมอในไฟล์
 
 ## Skills
