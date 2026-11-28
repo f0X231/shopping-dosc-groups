@@ -13,7 +13,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     prisma.brand.findMany({ select: { slug: true, updatedAt: true } }),
     prisma.tag.findMany({
       where: { articles: { some: { article: { published: true } } } },
-      select: { slug: true },
+      select: {
+        slug: true,
+        _count: { select: { articles: { where: { article: { published: true, publishedAt: { lte: new Date() } } } } } },
+      },
     }),
     prisma.article.findMany({
       where: { published: true, publishedAt: { lte: new Date() } },
@@ -48,7 +51,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
       priority: 0.6,
     })),
-    ...tags.map((t) => ({
+    // หน้าแท็กที่บทความน้อยกว่า 2 เป็น noindex → ไม่ใส่ใน sitemap (ให้ตรงกับ tags/[tag]/page.tsx)
+    ...tags.filter((t) => t._count.articles >= 2).map((t) => ({
       url: absoluteUrl(tagPath(t.slug)),
       changeFrequency: "weekly" as const,
       priority: 0.4,

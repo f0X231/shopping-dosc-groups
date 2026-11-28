@@ -47,8 +47,8 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.55 0.21 25);
+  --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -58,7 +58,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: oklch(0.55 0.21 25);
   /* ป้ายราคาลด / ส่วนลด */
   --sale: oklch(0.577 0.245 27.325);
   --sidebar: oklch(0.985 0 0);
@@ -78,8 +78,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.66 0.19 25);
+  --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -109,5 +109,61 @@
     @apply bg-background text-foreground antialiased;
     /* ภาษาไทยต้องการ line-height สูงกว่าภาษาอังกฤษ (สระบน/ล่าง) */
     line-height: 1.7;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* เนื้อหาบทความจาก TiptapRenderer — อ่านง่ายสำหรับภาษาไทย */
+@layer components {
+  .article-prose {
+    @apply text-[17px] leading-[1.85] text-foreground/90 sm:text-lg;
+  }
+  .article-prose > * + * {
+    @apply mt-5;
+  }
+  .article-prose h2 {
+    @apply mt-10 scroll-mt-28 text-2xl font-bold leading-snug tracking-tight text-foreground;
+  }
+  .article-prose h3 {
+    @apply mt-8 scroll-mt-28 text-xl font-bold leading-snug text-foreground;
+  }
+  .article-prose a:not(.not-prose a) {
+    @apply font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary;
+  }
+  .article-prose strong {
+    @apply font-semibold text-foreground;
+  }
+  .article-prose ul {
+    @apply list-disc space-y-2 pl-6;
+  }
+  .article-prose ol {
+    @apply list-decimal space-y-2 pl-6;
+  }
+  .article-prose li > p {
+    @apply m-0;
+  }
+  .article-prose blockquote {
+    @apply border-l-4 border-primary bg-muted/50 py-3 pr-4 pl-5 italic text-foreground/80;
+  }
+  .article-prose code {
+    @apply rounded bg-muted px-1.5 py-0.5 text-[0.9em];
+  }
+  .article-prose pre {
+    @apply overflow-x-auto rounded-xl bg-muted p-4;
+  }
+  .article-prose hr {
+    @apply my-10 border-border;
+  }
+  .article-prose figure {
+    @apply my-8;
+  }
+  .article-prose figcaption {
+    @apply mt-2 text-center text-sm text-muted-foreground;
   }
 }

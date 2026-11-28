@@ -29,6 +29,7 @@ mkdir -p \
   "src/app/(admin)/admin/coupons/new" \
   "src/app/(admin)/admin/coupons/[id]/edit" \
   "src/app/go/[productId]" \
+  "src/app/api/views/[id]" \
   src/components/layout \
   src/components/home \
   src/components/article \
@@ -49,6 +50,7 @@ touch \
   prisma.config.ts \
   prisma/schema.prisma \
   prisma/seed.ts \
+  prisma/demo-data.ts \
   prisma/sql/article_id_start_1000000.sql \
   src/proxy.ts
 
@@ -59,6 +61,9 @@ touch \
   src/app/globals.css \
   src/app/not-found.tsx \
   src/app/sitemap.ts \
+  src/app/opengraph-image.tsx \
+  src/app/icon.svg \
+  "src/app/api/views/[id]/route.ts" \
   src/app/robots.ts \
   "src/app/go/[productId]/route.ts"
 
@@ -66,7 +71,6 @@ touch \
 touch \
   "src/app/(public)/layout.tsx" \
   "src/app/(public)/shopping/page.tsx" \
-  "src/app/(public)/shopping/loading.tsx" \
   "src/app/(public)/shopping/all-latest/page.tsx" \
   "src/app/(public)/shopping/reviews/page.tsx" \
   "src/app/(public)/shopping/promotion/page.tsx" \
@@ -76,8 +80,7 @@ touch \
   "src/app/(public)/shopping/tags/[tag]/page.tsx" \
   "src/app/(public)/shopping/[category]/page.tsx" \
   "src/app/(public)/shopping/[category]/not-found.tsx" \
-  "src/app/(public)/shopping/[category]/[id]/page.tsx" \
-  "src/app/(public)/shopping/[category]/[id]/opengraph-image.tsx"
+  "src/app/(public)/shopping/[category]/[id]/page.tsx"
 
 # ---------- App: (admin) ----------
 touch \
@@ -100,32 +103,36 @@ touch \
 
 # ---------- Components ----------
 touch \
-  src/components/layout/Header.tsx \
+  src/components/layout/Navbar.tsx \
   src/components/layout/Footer.tsx \
-  src/components/layout/CategoryNav.tsx \
   src/components/layout/Breadcrumbs.tsx \
-  src/components/home/TrendingSection.tsx \
-  src/components/home/FeaturedBrands.tsx \
-  src/components/home/RecommendedArticles.tsx \
+  src/components/layout/ListingLayout.tsx \
+  src/components/layout/ArticleListingPage.tsx \
+  src/components/home/HeroTrending.tsx \
+  src/components/home/BrandMallStrip.tsx \
+  src/components/home/PopularTags.tsx \
+  src/components/home/PopularList.tsx \
   src/components/article/ArticleCard.tsx \
   src/components/article/ArticleGrid.tsx \
-  src/components/article/ArticleHero.tsx \
-  src/components/article/ArticleContent.tsx \
+  src/components/article/ArticleHeader.tsx \
+  src/components/article/TiptapRenderer.tsx \
   src/components/article/ArticleTags.tsx \
-  src/components/article/RelatedArticles.tsx \
+  src/components/article/AffiliateDisclosure.tsx \
+  src/components/article/ViewTracker.tsx \
   src/components/product/ProductCard.tsx \
-  src/components/product/ProductRankingList.tsx \
+  src/components/product/ProductSummary.tsx \
   src/components/product/AffiliateButton.tsx \
   src/components/product/PriceTag.tsx \
   src/components/brand/BrandCard.tsx \
-  src/components/brand/BrandHeader.tsx \
+  src/components/brand/BrandLogo.tsx \
   src/components/coupon/CouponCard.tsx \
-  src/components/coupon/CopyCodeButton.tsx \
+  src/components/coupon/CopyButton.tsx \
   src/components/seo/JsonLd.tsx \
-  src/components/ui/Button.tsx \
-  src/components/ui/Badge.tsx \
+  src/components/ui/CoverImage.tsx \
+  src/components/ui/EmptyState.tsx \
   src/components/ui/Pagination.tsx \
-  src/components/ui/Skeleton.tsx \
+  src/components/ui/SectionHeading.tsx \
+  src/components/admin/AdminPlaceholder.tsx \
   src/components/admin/AdminSidebar.tsx \
   src/components/admin/DataTable.tsx \
   src/components/admin/StatCard.tsx \
@@ -143,6 +150,9 @@ touch \
   src/lib/seo.ts \
   src/lib/auth.ts \
   src/lib/utils.ts \
+  src/lib/pagination.ts \
+  src/lib/constants/labels.ts \
+  src/lib/queries/categories.ts \
   src/lib/constants/categories.ts \
   src/lib/queries/articles.ts \
   src/lib/queries/products.ts \

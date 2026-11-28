@@ -1,12 +1,12 @@
 /**
  * Article.content = Tiptap JSON (`editor.getJSON()`)
- * ใช้ร่วมกันระหว่าง BlockEditor (หลังบ้าน) และ ArticleContent renderer (หน้าบ้าน)
+ * ใช้ร่วมกันระหว่าง BlockEditor (หลังบ้าน) และ TiptapRenderer (หน้าบ้าน)
  * ตรวจสอบด้วย zod ใน src/lib/validations/article.ts ก่อนบันทึกเสมอ
  */
 
 export interface TiptapMark {
-  type: "bold" | "italic" | "strike" | "code" | "link";
-  attrs?: { href?: string; target?: string | null; rel?: string | null };
+  type: string;
+  attrs?: Record<string, unknown>;
 }
 
 export interface TiptapNode {
@@ -30,6 +30,22 @@ export interface ArticleContent extends TiptapNode {
 
 export const EMPTY_ARTICLE_CONTENT: ArticleContent = { type: "doc", content: [] };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isTiptapNode(value: unknown): value is TiptapNode {
+  return isRecord(value) && typeof value.type === "string";
+}
+
+/** แปลงค่าจากคอลัมน์ Json ให้เป็น ArticleContent อย่างปลอดภัย (ข้อมูลเสียคืนเอกสารว่าง) */
+export function parseArticleContent(value: unknown): ArticleContent {
+  if (isRecord(value) && value.type === "doc" && Array.isArray(value.content)) {
+    return { type: "doc", content: value.content.filter(isTiptapNode) };
+  }
+  return EMPTY_ARTICLE_CONTENT;
+}
+
 export function isAffiliateProductNode(node: TiptapNode): node is AffiliateProductNode {
   return (
     node.type === "affiliateProduct" &&
@@ -41,6 +57,8 @@ export function isAffiliateProductNode(node: TiptapNode): node is AffiliateProdu
 /** ดึง productId ทั้งหมดในเนื้อหา (ใช้ sync ArticleProduct และ batch query ตอน render) */
 export function collectProductIds(node: TiptapNode, acc: Set<number> = new Set()): Set<number> {
   if (isAffiliateProductNode(node)) acc.add(node.attrs.productId);
-  node.content?.forEach((child) => collectProductIds(child, acc));
+  node.content?.forEach((child) => {
+    if (isTiptapNode(child)) collectProductIds(child, acc);
+  });
   return acc;
 }

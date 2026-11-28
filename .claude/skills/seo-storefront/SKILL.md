@@ -33,8 +33,15 @@ type Props = { params: Promise<{ category: string; id: string }> };
 - ตรวจ `id` ด้วย `/^\d+$/` และต้อง `>= 1000000` ไม่งั้น `notFound()`
 - บทความไม่ได้ publish หรือ `publishedAt > now` → `notFound()`
 - ถ้า `params.category !== article.category.slug` ให้ `permanentRedirect(articlePath(article.category.slug, article.id))` เพื่อไม่ให้เกิด duplicate content
-- เพิ่ม `viewCount` ใน `after()` ไม่ block การ render
+- นับยอดวิวด้วย `<ViewTracker>` (client) → `POST /api/views/[id]` — หน้าบทความเป็น ISR จึงนับใน server render หรือ `after()` ไม่ได้ (จะนับเฉพาะตอน revalidate)
 - ใช้ `React.cache()` ห่อ query บทความ เพื่อให้ `generateMetadata` กับ page ใช้ผลลัพธ์เดียวกัน
+
+## Status code และ soft-404
+
+- **ห้ามใส่ `loading.tsx`** ใน segment ที่ page อาจเรียก `notFound()` — Suspense boundary ทำให้ response ถูกส่ง status 200 ไปก่อน กลายเป็น soft-404 (ทดสอบแล้วเกิดกับ Googlebot ด้วย)
+- `generateMetadata` ต้องเรียก `notFound()` เมื่อไม่พบข้อมูล (ไม่ใช่ `return {}`)
+- หน้า pagination ที่เกินจำนวนจริง → `notFound()` (ทำใน `ArticleListingPage` แล้ว)
+- หน้าที่ `noIndex` ต้องไม่อยู่ใน `sitemap.ts`
 
 ## Metadata
 
@@ -54,8 +61,8 @@ render ด้วย `<JsonLd data={...} />` (`src/components/seo/JsonLd.tsx`) �
 | ทุกหน้า | `BreadcrumbList` (`breadcrumbJsonLd`) |
 | หน้าแรก | `WebSite` + `Organization` |
 | บทความ `GUIDE` / `PROMOTION` | `Article` (`articleJsonLd`) |
-| บทความ `REVIEW` แบบสินค้าตัวเดียว | `Review` ที่มี `itemReviewed: Product` |
-| บทความ `REVIEW` แบบจัดอันดับ (Top N) | `Article` + `ItemList` ของ `Product` เรียงตาม `sortOrder` |
+| บทความที่มีสินค้า (ทุก type) | `Article` + `ItemList` ของ `Product` เรียงตาม `sortOrder` |
+| บทความ `REVIEW` ที่มีคะแนนจริง (อนาคต) | `Review` + `reviewRating` + `itemReviewed: Product` — **ยังไม่ใช้** เพราะ schema ยังไม่มีฟิลด์คะแนน และ Google กำหนดให้ Review ต้องมี `reviewRating` |
 | หน้าแบรนด์ | `Brand` / `Organization` + `ItemList` |
 
 กฎของ Product/Review (ป้องกัน Google manual action):

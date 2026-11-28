@@ -39,11 +39,6 @@ const nextConfig: NextConfig = {
         destination: "/shopping/all-latest",
         permanent: true,
       },
-      {
-        source: "/",
-        destination: "/shopping",
-        permanent: false,
-      },
     ];
   },
 };

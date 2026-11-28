@@ -69,7 +69,7 @@ import { prisma } from "@/lib/prisma"; // ใช้ฝั่ง server เท่
 - แบ่งหน้าด้วย `take`/`skip` ไม่เกิน 50 ต่อหน้า; ฟีดยาวให้ใช้ cursor (`cursor: { id }`)
 - query ที่ใช้หลายหน้าให้ export type ผลลัพธ์ด้วย `Prisma.ArticleGetPayload<{ select: typeof articleCardSelect }>`
 - แปลง `Decimal` → `string` ก่อนคืนค่า ถ้าข้อมูลจะถูกส่งเข้า client component
-- เพิ่ม `viewCount` ด้วย `{ increment: 1 }` ใน `after()` ห้ามอ่าน-บวก-เขียนเอง
+- ตัวนับ (`viewCount`, `clickCount`) ใช้ `{ increment: 1 }` เสมอ ห้ามอ่าน-บวก-เขียนเอง (race condition)
 - ทำงานหลายตารางที่ต้องสำเร็จพร้อมกันให้ใช้ `prisma.$transaction([...])`
 
 ## Seed
