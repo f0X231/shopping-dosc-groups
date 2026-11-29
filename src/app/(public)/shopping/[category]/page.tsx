@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArticleListingPage } from "@/components/layout/ArticleListingPage";
+import { TrackInterest } from "@/components/personalization/TrackInterest";
 import { CATEGORIES, isCategorySlug } from "@/lib/constants/categories";
 import { pagePath, parsePage } from "@/lib/pagination";
 import { getArticlesByCategory } from "@/lib/queries/articles";
@@ -47,6 +48,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const basePath = categoryPath(category.slug);
 
   return (
+    <>
+    <TrackInterest categorySlug={category.slug} />
     <ArticleListingPage
       eyebrow="หมวดหมู่"
       title={category.name}
@@ -59,5 +62,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         { name: category.name, path: basePath },
       ]}
     />
+    </>
   );
 }

@@ -36,6 +36,8 @@ src/app/
 │   ├── tags/[tag]/               แท็กภาษาไทย (decodeURIComponent)
 │   ├── products/                 Catalog สินค้า + ตัวกรอง/เรียง (เปรียบเทียบราคาหลายร้าน)
 │   ├── search/                   ผลการค้นหา (noindex)
+│   ├── login/ register/          สมาชิกลูกค้า (Auth.js v5)
+│   └── account/                  profile, interests, wishlist (ต้อง login, noindex)
 │   └── [category]/               12 หมวดหลัก (ดู src/lib/constants/categories.ts)
 │       └── [id]/                 บทความ — id เป็นตัวเลข เริ่มที่ 1000000
 ├── (admin)/admin/                CMS
@@ -43,6 +45,9 @@ src/app/
 │   └── (protected)/              requireRole() ใน layout + ทุก page: dashboard, articles, products, brands, coupons, users, account
 ├── go/[productId]/route.ts       Click tracking → 302 ไปร้านที่เลือก (?offer=) หรือร้านที่ถูกที่สุด
 ├── api/search/route.ts           คำแนะนำสำหรับ InstantSearch
+├── api/auth/[...nextauth]/       Auth.js (ลูกค้า) — cookie customer.*
+├── api/customer/sync-preferences GET hydrate / POST batch sync ความสนใจ (rate limit 1 ครั้ง/30 วิ)
+├── api/recommendations/          บทความ+สินค้าตามหมวด (สำหรับ "แนะนำสำหรับคุณ")
 ├── api/admin/upload/route.ts     อัปโหลดรูป (sharp → WebP)
 ├── uploads/[...path]/route.ts    เสิร์ฟไฟล์ที่อัปโหลด (STORAGE_DRIVER=local)
 ├── sitemap.ts  robots.ts
@@ -55,6 +60,19 @@ src/app/
 - สร้าง path ด้วย helper ใน `src/lib/seo.ts` (`articlePath`, `tagPath`, `goPath`) ห้ามประกอบ string เอง
 - ลิงก์ affiliate ทุกจุดต้องผ่าน `goPath(productId, articleId?, offerId?)` → `/go/...` และมี `rel="sponsored nofollow noopener"` ห้ามลิงก์ไป `affiliateUrl` ตรง ๆ
 - ราคา/ร้านของสินค้าอยู่ใน `ProductOffer` — `Product.price` ฯลฯ เป็นค่าสรุปที่คำนวณด้วย `recomputeProductSummary()` ห้ามเขียนตรง
+
+## สองระบบผู้ใช้ — ห้ามปนกัน
+
+| | ทีมงาน (CMS) | ลูกค้า (หน้าร้าน) |
+|---|---|---|
+| ตาราง | `User` (role ADMIN/EDITOR/WRITER) | `Customer` |
+| Auth | `src/lib/auth.ts` (`requireRole`) — JWE เอง | `src/lib/customer-auth.ts` (Auth.js v5, `getCurrentCustomer`) |
+| Cookie / Secret | `admin_session` / `SESSION_SECRET` | `customer.*` / `AUTH_SECRET` |
+| รหัสผ่าน | scrypt (`src/lib/password.ts`) | bcryptjs |
+| Route | `/admin/**`, `/api/admin/**` (ผ่าน `proxy.ts`) | `/shopping/account/**`, `/api/auth/**`, `/api/customer/**` |
+
+- หน้าร้านที่ cache อยู่ **ห้าม** อ่าน session ฝั่ง server — ใช้ client component + `useSession()` (ดู skill `seo-storefront`)
+- Server Action ของลูกค้า (`src/actions/customer.actions.ts`) เรียก `getCurrentCustomer()` บรรทัดแรก และคืน `ActionResult` (ไม่ redirect)
 
 ## Coding Standards
 

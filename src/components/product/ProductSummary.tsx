@@ -32,6 +32,7 @@ export function ProductSummary({ entries, articleId }: { entries: ArticleProduct
               articleId={articleId}
               offerId={product.offers[0]?.id}
               platform={product.platform}
+              categorySlug={product.category?.slug}
               className="min-h-11 sm:w-auto"
             />
           </li>

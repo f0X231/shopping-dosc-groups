@@ -15,6 +15,8 @@ export const ALLOWED_IMAGE_HOSTS: readonly string[] = [
   "**.tiktokcdn.com",
   // Amazon
   "m.media-amazon.com",
+  // รูปโปรไฟล์ลูกค้าที่ login ด้วย Google
+  "lh3.googleusercontent.com",
 ];
 
 /** CDN ของเว็บเราเอง (ตั้งใน .env) */

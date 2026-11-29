@@ -30,6 +30,9 @@ description: กฎการออกแบบและแก้ไข Prisma sc
 - **User** — ทีมงาน CMS; `email` unique (เก็บตัวพิมพ์เล็ก), `passwordHash` (scrypt — `src/lib/password.ts`), `role` = `ADMIN | EDITOR | WRITER`, `isActive`, `lastLoginAt`
 - **Audit trail** — `Article` และ `Product` มี `authorId` / `updatedById` → `User` (`onDelete: SetNull`) ใช้ relation name `ArticleAuthor`/`ArticleUpdatedBy`/`ProductAuthor`/`ProductUpdatedBy`
 - ห้ามลบ User ที่เคยเขียนบทความ ให้ตั้ง `isActive = false` แทน (เก็บประวัติไว้)
+- **Customer** — สมาชิกฝั่งลูกค้า แยกจาก `User` (ทีมงาน) เด็ดขาด: `email` unique ตัวพิมพ์เล็ก, `passwordHash` (bcrypt, null = Google อย่างเดียว), `googleId` unique, `isSubscribed`
+- **CustomerInterest** `@@id([customerId, categoryId])` — `score` บวกด้วย `{ increment }` จาก `/api/customer/sync-preferences`, `isSelected` = เลือกเองในหน้า interests
+- **CustomerTagFollow** / **CustomerWishlist** — composite PK กันแถวซ้ำ; เพิ่มด้วย `createMany({ skipDuplicates: true })`; ลบ Customer → cascade ทั้งหมด
 
 ## กฎการแก้ schema
 

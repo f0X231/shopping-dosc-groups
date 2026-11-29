@@ -5,12 +5,22 @@ import { brandPath } from "@/lib/seo";
 import { cn, discountPercent, formatPrice } from "@/lib/utils";
 import { CoverImage } from "@/components/ui/CoverImage";
 import { AffiliateButton } from "@/components/product/AffiliateButton";
+import { WishlistButton } from "@/components/personalization/WishlistButton";
 
 /**
  * การ์ดสินค้าแบบ marketplace (หน้า catalog, ค้นหา, แบรนด์)
  * ราคาเริ่มต้น = ร้านที่ถูกที่สุด + ป้ายแพลตฟอร์มที่มีขาย + ปุ่มไปร้านที่ถูกที่สุด
  */
-export function ProductCatalogCard({ product, priority }: { product: ProductCardData; priority?: boolean }) {
+export function ProductCatalogCard({
+  product,
+  priority,
+  refreshOnWishlistChange,
+}: {
+  product: ProductCardData;
+  priority?: boolean;
+  /** หน้า wishlist: refresh รายการหลังนำออก */
+  refreshOnWishlistChange?: boolean;
+}) {
   const best = product.offers[0];
   const discount = discountPercent(product.price, product.originalPrice);
   const platforms = [...new Set(product.offers.map((o) => o.platform))];
@@ -30,6 +40,7 @@ export function ProductCatalogCard({ product, priority }: { product: ProductCard
         {discount ? (
           <span className="absolute top-2 left-2 rounded-md bg-sale px-1.5 py-0.5 text-xs font-bold text-white">-{discount}%</span>
         ) : null}
+        <WishlistButton productId={product.id} productName={product.name} refreshOnChange={refreshOnWishlistChange} className="absolute top-1.5 right-1.5" />
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 p-3">
@@ -65,6 +76,7 @@ export function ProductCatalogCard({ product, priority }: { product: ProductCard
             productId={product.id}
             offerId={best.id}
             platform={best.platform}
+            categorySlug={product.category?.slug}
             label={product.offers.length > 1 ? `ถูกสุดที่ ${PLATFORM_LABEL[best.platform]}` : undefined}
             className="mt-2 min-h-11 w-full px-2 text-xs sm:text-sm"
           />

@@ -3,6 +3,7 @@ import { ShoppingBag, TicketPercent } from "lucide-react";
 import { CATEGORIES } from "@/lib/constants/categories";
 import { MAIN_NAV } from "@/lib/constants/labels";
 import { InstantSearch } from "@/components/search/InstantSearch";
+import { AccountMenu } from "@/components/personalization/AccountMenu";
 import { categoryPath, siteConfig } from "@/lib/seo";
 
 /**
@@ -46,8 +47,10 @@ export function Navbar() {
           className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 md:ml-0"
         >
           <TicketPercent className="size-4" aria-hidden />
-          โค้ดส่วนลด
+          <span className="hidden sm:inline">โค้ดส่วนลด</span>
+          <span className="sm:hidden">คูปอง</span>
         </Link>
+        <AccountMenu />
       </div>
 
       {/* เมนูหลัก (มือถือ) */}

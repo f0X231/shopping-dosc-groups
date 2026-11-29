@@ -8,11 +8,12 @@ interface OfferListProps {
   productId: number;
   articleId?: number;
   offers: OfferData[];
+  categorySlug?: string | null;
   className?: string;
 }
 
 /** ตารางเปรียบเทียบราคาข้ามร้าน (offers เรียงถูก → แพงแล้ว) — แต่ละแถวลิงก์ผ่าน /go?offer= */
-export function OfferList({ productId, articleId, offers, className }: OfferListProps) {
+export function OfferList({ productId, articleId, offers, categorySlug, className }: OfferListProps) {
   if (offers.length === 0) return null;
 
   return (
@@ -21,6 +22,8 @@ export function OfferList({ productId, articleId, offers, className }: OfferList
         <li key={offer.id}>
           <a
             href={goPath(productId, articleId, offer.id)}
+            data-track-product={productId}
+            data-track-category={categorySlug ?? undefined}
             target="_blank"
             rel="sponsored nofollow noopener"
             className="flex min-h-12 items-center gap-3 px-3 py-2 transition-colors hover:bg-muted/60"

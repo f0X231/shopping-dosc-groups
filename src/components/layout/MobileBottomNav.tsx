@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, LayoutGrid, Search, Store, TicketPercent } from "lucide-react";
+import { Home, LayoutGrid, Search, TicketPercent, UserRound } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { CustomerAvatar } from "@/components/personalization/AccountMenu";
 import { SearchDialog } from "@/components/search/SearchDialog";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +13,6 @@ const LINKS = [
   { href: "/shopping", label: "หน้าแรก", icon: Home, exact: true },
   { href: "/shopping/products", label: "รวมสินค้า", icon: LayoutGrid, exact: false },
   { href: "/shopping/coupon", label: "คูปอง", icon: TicketPercent, exact: false },
-  { href: "/shopping/mall", label: "แบรนด์ดัง", icon: Store, exact: false },
 ] as const;
 
 const itemClass = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors";
@@ -23,6 +24,8 @@ const itemClass = "flex min-h-14 flex-1 flex-col items-center justify-center gap
 export function MobileBottomNav() {
   const pathname = usePathname();
   const [searchOpen, setSearchOpen] = useState(false);
+  const { data: session } = useSession();
+  const accountActive = pathname.startsWith("/shopping/account") || pathname === "/shopping/login" || pathname === "/shopping/register";
   const isActive = (href: string, exact: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
 
   const link = (item: (typeof LINKS)[number]) => {
@@ -62,7 +65,19 @@ export function MobileBottomNav() {
             ค้นหา
           </button>
           {link(LINKS[2])}
-          {link(LINKS[3])}
+          {/* บัญชี: สมาชิก → หน้าบัญชี (โปรไฟล์/ความสนใจ/สินค้าที่บันทึก) / guest → เข้าสู่ระบบ */}
+          <Link
+            href={session?.user ? "/shopping/account/wishlist" : "/shopping/login"}
+            aria-current={accountActive ? "page" : undefined}
+            className={cn(itemClass, accountActive ? "text-primary" : "text-muted-foreground")}
+          >
+            {session?.user ? (
+              <CustomerAvatar name={session.user.name ?? "?"} image={session.user.image} size={22} />
+            ) : (
+              <UserRound className="size-5" aria-hidden />
+            )}
+            {session?.user ? "บัญชีของฉัน" : "เข้าสู่ระบบ"}
+          </Link>
         </div>
       </nav>
       <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />

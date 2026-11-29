@@ -28,6 +28,8 @@
 - **สินค้าแยกจากบทความ** — สินค้าหนึ่งชิ้นอยู่ในหลายบทความได้ (`ArticleProduct`) แก้ราคาหรือลิงก์ที่เดียว ทุกบทความอัปเดตตาม
 - **เปรียบเทียบราคาหลายร้าน** — สินค้าหนึ่งชิ้นมีได้หลายร้าน (`ProductOffer`: Shopee, Lazada, TikTok Shop, ร้านทางการ ฯลฯ) ระบบหา "ราคาเริ่มต้น" (ร้านที่ถูกที่สุด) ให้อัตโนมัติ
 - **ค้นหาแบบทันใจ** — พิมพ์แล้วเห็นสินค้าและบทความทันที (ช่องค้นหาบน Navbar / ปุ่มค้นหาในแถบเมนูล่างบนมือถือ)
+- **สมาชิกลูกค้า** (Auth.js v5) — สมัครด้วยอีเมล หรือ Google, บันทึกสินค้า (หัวใจ), ติดตามแท็ก, เลือกหมวดที่สนใจ แยกจากบัญชีทีมงานหลังบ้านโดยสิ้นเชิง
+- **แนะนำสำหรับคุณ** — เรียนรู้หมวดที่ผู้อ่านสนใจจากการอ่าน/คลิก (เก็บในเครื่องก่อน แล้วซิงก์ขึ้นบัญชีทุก 60 วินาที) ผู้ใช้ใหม่เห็นบทความยอดนิยมแทน
 - **ลิงก์ affiliate ทุกลิงก์ผ่าน `/go/[productId]`** เพื่อนับคลิกก่อน redirect
 - **ID บทความเริ่มที่ 1000000** เช่น `/shopping/electronics/1000123`
 - **12 หมวดหมู่หลัก** กำหนดไว้ใน `src/lib/constants/categories.ts`
@@ -45,6 +47,8 @@
 | `/shopping/tags/[tag]` | บทความตามแท็ก (รองรับภาษาไทย) |
 | `/shopping/products` | รวมสินค้า: กรองหมวด/แบรนด์/แพลตฟอร์ม/ช่วงราคา, เรียงตามแนะนำ/ราคา/ยอดนิยม |
 | `/shopping/search?q=` | ผลการค้นหาสินค้าและบทความ |
+| `/shopping/login` · `/shopping/register` | เข้าสู่ระบบ / สมัครสมาชิก (ลูกค้า) |
+| `/shopping/account/profile` · `/interests` · `/wishlist` | บัญชีลูกค้า: โปรไฟล์ + รับข่าวสาร, ความสนใจ + แท็กที่ติดตาม, สินค้าที่บันทึก |
 | `/admin/*` | ระบบหลังบ้าน (dashboard, articles, products, brands, coupons) |
 | `/go/[productId]` | นับคลิกแล้ว redirect |
 
@@ -114,6 +118,8 @@ cp .env.example .env
 | `CLICK_IP_SALT` | ค่าสุ่มสำหรับ hash IP ใน ClickLog — สร้างด้วย `openssl rand -hex 32` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | บัญชีผู้ดูแลระบบตั้งต้นที่ seed จะสร้าง (รหัสผ่าน ≥ 10 ตัวอักษร) |
 | `SESSION_SECRET` | secret สำหรับเข้ารหัส session cookie (≥ 32 ตัว) — สร้างด้วย `openssl rand -base64 48` |
+| `AUTH_SECRET` | secret ของระบบสมาชิกลูกค้า (Auth.js) — คนละค่ากับ `SESSION_SECRET`; สร้างด้วย `npx auth secret` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | (ไม่บังคับ) เปิดปุ่ม "ดำเนินการต่อด้วย Google" — redirect URI: `<เว็บ>/api/auth/callback/google` |
 | `STORAGE_DRIVER` | ที่เก็บรูปที่อัปโหลด: `local` (ค่าเริ่มต้น) หรือ `s3` (R2/S3 — ดู `src/lib/media/s3-storage.ts`) |
 | `UPLOAD_DIR` | โฟลเดอร์เก็บรูปเมื่อใช้ `local` (ค่าเริ่มต้น `uploads`) — บน production ต้องเป็น disk ที่ไม่หายเมื่อ deploy |
 

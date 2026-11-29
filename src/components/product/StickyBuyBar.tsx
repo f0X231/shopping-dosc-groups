@@ -40,6 +40,8 @@ export function StickyBuyBar({ entries, articleId }: { entries: ArticleProductEn
         </div>
         <a
           href={goPath(product.id, articleId, best?.id)}
+          data-track-product={product.id}
+          data-track-category={product.category?.slug}
           target="_blank"
           rel="sponsored nofollow noopener"
           className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground"

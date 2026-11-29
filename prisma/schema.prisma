@@ -83,8 +83,9 @@ model Category {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  articles Article[]
-  products Product[]
+  articles          Article[]
+  products          Product[]
+  customerInterests CustomerInterest[]
 
   @@index([sortOrder])
   @@map("categories")
@@ -183,7 +184,8 @@ model Tag {
   slug      String   @unique @db.VarChar(150)
   createdAt DateTime @default(now()) @map("created_at")
 
-  articles ArticleTag[]
+  articles  ArticleTag[]
+  followers CustomerTagFollow[]
 
   @@map("tags")
 }
@@ -234,9 +236,10 @@ model Product {
   updatedById Int?  @map("updated_by_id")
   updatedBy   User? @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  offers    ProductOffer[]
-  articles  ArticleProduct[]
-  clickLogs ClickLog[]
+  offers     ProductOffer[]
+  articles   ArticleProduct[]
+  clickLogs  ClickLog[]
+  wishlistBy CustomerWishlist[]
 
   @@unique([platform, sku])
   @@index([brandId, isActive])
@@ -354,4 +357,72 @@ model ClickLog {
   @@index([offerId])
   @@index([createdAt(sort: Desc)])
   @@map("click_logs")
+}
+
+// =============================================================================
+//  สมาชิกฝั่งลูกค้า (Auth.js) — แยกจาก User (ทีมงานหลังบ้าน) โดยสิ้นเชิง
+// =============================================================================
+
+model Customer {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique @db.VarChar(254) // ตัวพิมพ์เล็กเสมอ
+  name         String   @db.VarChar(120)
+  avatarUrl    String?  @map("avatar_url")
+  phone        String?  @db.VarChar(20)
+  /// bcrypt — null = สมัครผ่าน Google อย่างเดียว
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  googleId     String?  @unique @map("google_id") @db.VarChar(64)
+  /// รับอีเมลดีล/บทความใหม่ (ยังไม่ส่งจริง — เตรียมไว้)
+  isSubscribed Boolean  @default(false) @map("is_subscribed")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  interests  CustomerInterest[]
+  tagFollows CustomerTagFollow[]
+  wishlist   CustomerWishlist[]
+
+  @@map("customers")
+}
+
+/// คะแนนความสนใจรายหมวด — บวกจากพฤติกรรม (sync-preferences) + เลือกเองในหน้า interests
+model CustomerInterest {
+  customerId Int      @map("customer_id")
+  categoryId Int      @map("category_id")
+  score      Int      @default(1)
+  /// ลูกค้าเลือกเองในหน้า /shopping/account/interests (จัดลำดับก่อนคะแนนจากพฤติกรรม)
+  isSelected Boolean  @default(false) @map("is_selected")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, categoryId])
+  @@index([customerId, isSelected, score(sort: Desc)])
+  @@map("customer_interests")
+}
+
+model CustomerTagFollow {
+  customerId Int      @map("customer_id")
+  tagId      Int      @map("tag_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, tagId])
+  @@index([tagId])
+  @@map("customer_tag_follows")
+}
+
+model CustomerWishlist {
+  customerId Int      @map("customer_id")
+  productId  Int      @map("product_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, productId])
+  @@index([productId])
+  @@map("customer_wishlists")
 }

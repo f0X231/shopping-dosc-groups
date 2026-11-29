@@ -20,6 +20,7 @@ export const productCardSelect = {
   originalPrice: true,
   platform: true,
   brand: { select: { name: true, slug: true } },
+  category: { select: { slug: true } },
   offers: activeOffersSelect,
 } satisfies Prisma.ProductSelect;
 
@@ -44,6 +45,8 @@ export interface ProductCardData {
   originalPrice: string | null;
   platform: Platform;
   brand: { name: string; slug: string } | null;
+  /** ใช้บันทึกความสนใจเมื่อผู้ใช้คลิก (Smart Personalization) */
+  category: { slug: string } | null;
   /** offer ที่เปิดอยู่ เรียงจากถูกไปแพง */
   offers: OfferData[];
 }

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import type { BreadcrumbItem } from "@/components/layout/Breadcrumbs";
 import { ListingLayout } from "@/components/layout/ListingLayout";
 import { ArticleGrid } from "@/components/article/ArticleGrid";
@@ -16,6 +17,7 @@ interface ArticleListingPageProps {
   data: Paginated<ArticleCardData>;
   eyebrow?: string;
   emptyMessage?: string;
+  headerAction?: ReactNode;
 }
 
 /** หน้ารวมบทความแบบแบ่งหน้า — ใช้ร่วมกันใน all-latest, reviews, promotion, หมวดหมู่, แท็ก */
@@ -27,6 +29,7 @@ export function ArticleListingPage({
   data,
   eyebrow,
   emptyMessage,
+  headerAction,
 }: ArticleListingPageProps) {
   // หน้าเกินจำนวนจริง → 404 (กัน soft-404 ใน Search Console)
   if (data.page > data.totalPages) notFound();
@@ -37,6 +40,7 @@ export function ArticleListingPage({
       description={data.page === 1 ? description : null}
       breadcrumbs={breadcrumbs}
       eyebrow={eyebrow}
+      headerAction={headerAction}
     >
       <JsonLd data={collectionPageJsonLd({ name: title, description, path: basePath })} />
       <ArticleGrid articles={data.items} priorityCount={4} emptyMessage={emptyMessage} />

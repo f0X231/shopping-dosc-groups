@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { CoverImage } from "@/components/ui/CoverImage";
 import { AffiliateButton } from "@/components/product/AffiliateButton";
 import { OfferList } from "@/components/product/OfferList";
+import { WishlistButton } from "@/components/personalization/WishlistButton";
 import { PriceTag } from "@/components/product/PriceTag";
 
 interface ProductCardProps {
@@ -44,6 +45,7 @@ export function ProductCard({ product, articleId, rank, highlight, note, variant
           sizes={inline ? "(max-width: 640px) 100vw, 224px" : "(max-width: 640px) 50vw, 25vw"}
           className="object-contain p-2"
         />
+        <WishlistButton productId={product.id} productName={product.name} className="absolute top-2 right-2" />
         {rank !== undefined ? (
           <span className="absolute left-3 top-3 flex size-9 items-center justify-center rounded-full bg-primary text-base font-extrabold text-primary-foreground shadow">
             {rank}
@@ -90,13 +92,14 @@ export function ProductCard({ product, articleId, rank, highlight, note, variant
             articleId={articleId}
             offerId={product.offers[0]?.id}
             platform={product.platform}
+            categorySlug={product.category?.slug}
             className={inline ? "min-h-11 w-full sm:w-auto" : "min-h-11 w-full"}
           />
         </div>
         {inline && product.offers.length > 1 ? (
           <div className="pt-1">
             <p className="mb-1.5 text-xs font-semibold text-muted-foreground">เปรียบเทียบราคา {product.offers.length} ร้าน</p>
-            <OfferList productId={product.id} articleId={articleId} offers={product.offers} />
+            <OfferList productId={product.id} articleId={articleId} offers={product.offers} categorySlug={product.category?.slug} />
           </div>
         ) : null}
       </div>

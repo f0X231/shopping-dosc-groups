@@ -6,6 +6,7 @@ import { ArticleHeader } from "@/components/article/ArticleHeader";
 import { ArticleTags } from "@/components/article/ArticleTags";
 import { TiptapRenderer } from "@/components/article/TiptapRenderer";
 import { ViewTracker } from "@/components/article/ViewTracker";
+import { TrackInterest } from "@/components/personalization/TrackInterest";
 import { Breadcrumbs } from "@/components/layout/Breadcrumbs";
 import { ProductSummary } from "@/components/product/ProductSummary";
 import { StickyBuyBar } from "@/components/product/StickyBuyBar";
@@ -111,6 +112,7 @@ export default async function ArticlePage({ params }: Props) {
     <div className={`mx-auto max-w-7xl px-4 py-6 sm:py-8 ${article.products.length > 0 ? "pb-24 sm:pb-24 md:pb-8" : ""}`}>
       <JsonLd data={jsonLd} />
       <ViewTracker articleId={article.id} />
+      <TrackInterest categorySlug={article.category.slug} />
 
       <article className="mx-auto max-w-3xl">
         <Breadcrumbs

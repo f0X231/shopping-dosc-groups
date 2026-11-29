@@ -2,7 +2,7 @@
 
 > อัปเดตไฟล์นี้ทุกครั้งที่จบ task/Phase — ติ๊ก `[x]` เฉพาะสิ่งที่ตรวจสอบแล้วจริง (ดูกฎใน `CLAUDE.md`)
 
-**Phase ปัจจุบัน:** Phase 1–6 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ (ดูรายการ [ ] ด้านล่าง)
+**Phase ปัจจุบัน:** Phase 1–7 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ (ดูรายการ [ ] ด้านล่าง)
 
 ---
 
@@ -169,9 +169,57 @@
 - [x] ทดสอบผ่าน HTTP จริง: catalog 8 กรณี (ตัวกรอง/เรียง/ค่าผิด/404/noindex/canonical), `/go?offer=` 5 กรณี + ClickLog.offerId, `/api/search` (รวมคำไทย "กันแดด"), `/shopping/search`, validation ของ offer, update แบบ diff (คง id / ลบ / เพิ่ม / คำนวณราคาเริ่มต้นใหม่), offer id ของสินค้าอื่นถูกส่งมาตอนสร้าง → ไม่ถูกแย่ง
 - [ ] ทดสอบในเบราว์เซอร์จริง: InstantSearch (คีย์บอร์ด/คลิกนอก), SearchDialog, แถบล่างบน iPhone (safe area), StickyBuyBar, ฟอร์มหลายร้าน
 
+## Phase 7: Customer Membership (Auth.js v5), Profile & Smart Personalization ✅
+
+**Schema**
+- [x] `Customer`, `CustomerInterest` (+ `isSelected`), `CustomerTagFollow`, `CustomerWishlist` — migration `add_customer_membership`; แยกจาก `User` (ทีมงาน) โดยสิ้นเชิง
+
+**Auth.js v5 (`next-auth@5.0.0-beta.32`)**
+- [x] `src/lib/customer-auth.ts` + `/api/auth/[...nextauth]` — JWT session 30 วัน, cookie `customer.*`, `AUTH_SECRET` (คนละค่ากับ `SESSION_SECRET` ของ admin)
+- [x] Credentials (bcryptjs 12 rounds, dummy hash กันเดาอีเมล, rate limit 5 ครั้ง/15 นาที ต่อ IP และอีเมล)
+- [x] Google provider เปิดอัตโนมัติเมื่อตั้ง `GOOGLE_CLIENT_ID`/`SECRET` (ผูกบัญชีด้วย googleId → อีเมลที่ Google ยืนยันแล้ว); ไม่ตั้ง → ปุ่มแสดงแบบปิด "Google (เร็วๆ นี้)"
+- [x] `/shopping/login`, `/shopping/register` (`registerCustomerAction` → login อัตโนมัติ), ออกจากระบบ (ล้าง localStorage ด้วย); `callbackUrl` จำกัดเฉพาะ `/shopping/**`
+- [x] `@types/bcryptjs` **ไม่ติดตั้ง** — bcryptjs 3 มี type ในตัว และแพ็กเกจ @types เป็น stub ที่ถูก deprecate
+
+**บัญชีลูกค้า**
+- [x] `/shopping/account/profile` — ชื่อ, เบอร์โทร, สวิตช์รับข่าวสาร (`isSubscribed`), เปลี่ยน/ตั้งรหัสผ่าน (บัญชี Google ตั้งรหัสผ่านได้)
+- [x] `/shopping/account/interests` — เลือก 12 หมวด (แสดงคะแนนที่ระบบเรียนรู้), จัดการแท็กที่ติดตาม + แท็กแนะนำ
+- [x] `/shopping/account/wishlist` — สินค้าที่บันทึก (ProductCatalogCard: ไปร้าน/เปรียบเทียบ/นำออก)
+- [x] ปุ่มหัวใจในการ์ดสินค้า (catalog, ค้นหา, แบรนด์, ในบทความ) + ปุ่มติดตามแท็กในหน้า `/shopping/tags/[tag]`
+- [x] ทุกหน้าบัญชี: dynamic, noindex, `Disallow` ใน robots, ยังไม่ login → `/shopping/login?callbackUrl=<หน้าเดิม>`
+
+**Smart Personalization & Safe Sync**
+- [x] `src/lib/client-preferences.ts` — prefs + queue ใน localStorage (ทนต่อ localStorage ปิด/ข้อมูลเสีย), `useSyncExternalStore` (ไม่มี hydration mismatch), sync ข้ามแท็บผ่าน `storage` event
+- [x] บันทึกทันทีที่: เปิดบทความ/หมวด (`TrackInterest`), คลิกไปร้าน (`data-track-product` + event delegation) — ทั้ง Guest และ Member
+- [x] Batch sync ทุก 60 วิ + `visibilitychange`/`pagehide` ด้วย `sendBeacon` (เฉพาะเมื่อพ้น 30 วิจากครั้งก่อน — กันโดน 429 แล้วข้อมูลหาย); ส่งไม่สำเร็จ → merge คิวคืน
+- [x] Cold-start hydration: member + localStorage ว่าง/เป็นของบัญชีอื่น → ส่งคิวของ guest ก่อน แล้ว `GET` จาก DB มาเติม; บัญชีอื่นในเครื่องเดียวกัน → ล้างก่อน
+- [x] `POST /api/customer/sync-preferences` — rate limit 1 ครั้ง/30 วิ/ลูกค้า (429 + `Retry-After`), ตรวจ Origin, body ≤ 16KB, zod, `$transaction` upsert `score: { increment }` + `createMany skipDuplicates`
+- [x] "แนะนำสำหรับคุณ" บนหน้าแรก — server render ยอดนิยม (fallback) → client สลับตามหมวดที่สนใจ (`/api/recommendations`, cache ที่ CDN); หน้าแรกยังเป็น static ISR (ตรวจจาก build output)
+
+**UI**
+- [x] เมนูบัญชีบน Navbar (avatar + dropdown / ปุ่มเข้าสู่ระบบ) และปุ่ม "บัญชีของฉัน" ในแถบเมนูล่าง (แทน "แบรนด์ดัง" ซึ่งยังอยู่ในเมนูหลัก)
+
+**Verification**
+- [x] `npx tsc --noEmit`, `npm run lint`, `npm run build` ผ่าน
+- [x] ทดสอบผ่าน HTTP จริง: สมัคร (สำเร็จ/ซ้ำ/ข้อมูลผิด), login (ผิด/ถูก/อีเมลตัวใหญ่/callbackUrl ภายนอก), session, cookie ลูกค้าเข้า `/admin` ไม่ได้ และ cookie admin ไม่ถือเป็นลูกค้า, หน้าบัญชี member/guest + callbackUrl, action ทั้ง 6 ตัว, sync (401 guest / 200 / 429 / หมวดปลอมและสินค้าที่ไม่มีถูกกรอง / คะแนนบวกสะสม), recommendations, ลบลูกค้า → ข้อมูลที่เกี่ยวข้อง cascade
+- [ ] ทดสอบในเบราว์เซอร์จริง: localStorage tracking, batch sync 60 วิ, sendBeacon ตอนปิดแท็บ, hydration หลัง login, หัวใจแบบ guest → merge เมื่อ login, Google Login (ต้องมี OAuth client จริง)
+
+### ใช้งานระบบสมาชิก
+1. ตั้ง `AUTH_SECRET` ใน `.env` (`npx auth secret`) — ผมสร้างค่าสุ่มใส่ `.env` ในเครื่องให้แล้ว
+2. (ไม่บังคับ) ตั้ง `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` และเพิ่ม redirect URI `<เว็บ>/api/auth/callback/google`
+3. เปิด `/shopping/register` สมัครสมาชิก → ระบบพาไปเลือกหมวดที่สนใจ
+
 ---
 
 ## Known Issues
+
+- Rate limit (login ลูกค้า, สมัคร, sync-preferences) อยู่ใน memory ของ process — ไม่แชร์ข้าม instance; ถ้า scale ออกให้ย้ายไป Redis
+- `sendBeacon` ไม่รู้ผลลัพธ์: ถ้า server ตอบ 429/ผิดพลาดตอนปิดแท็บ คะแนนรอบนั้นหายได้ (กันไว้แล้วด้วยการส่งเฉพาะเมื่อพ้น 30 วิ) — ยอมรับได้เพราะเป็นคะแนนโดยประมาณ
+- Guest เก็บความสนใจได้เฉพาะในเครื่องนั้น; ล้าง localStorage = เริ่มใหม่ (member ดึงคืนจาก DB ได้)
+- ออกจากระบบจะล้างคิวที่ยังไม่ส่ง (ไม่เกิน 60 วินาทีล่าสุด)
+- `isSubscribed` เก็บความยินยอมไว้แล้ว แต่ยังไม่มีระบบส่งอีเมล / การแจ้งเตือนแท็กที่ติดตาม
+- ยังไม่มี "ลืมรหัสผ่าน" สำหรับลูกค้า (ต้องมีระบบส่งอีเมลก่อน) และไม่มีการยืนยันอีเมลตอนสมัคร
+- `next-auth` v5 ยังเป็น beta — ตรึงเวอร์ชัน `5.0.0-beta.32` ไว้ อัปเกรดต้องทดสอบ login ใหม่ทุกครั้ง
 
 - ค้นหาใช้ `ILIKE '%q%'` (ไม่ใช้ index) — พอสำหรับหลักพัน–หมื่นรายการ; ถ้าข้อมูลโตให้เพิ่ม `pg_trgm` GIN index หรือ full-text search และยังไม่ตัดคำภาษาไทย (ค้นได้เฉพาะคำที่ตรงกันต่อเนื่อง)
 - ยังไม่มีหน้ารายละเอียดสินค้า (`/shopping/products/[id]`) — คำแนะนำสินค้าใน InstantSearch พาไปหน้าผลค้นหาที่การ์ดนั้น
@@ -196,6 +244,8 @@
 - ID ของ Article/Product อาจกระโดด (เช่น 1000002 → 1000004) เมื่อ transaction ถูก rollback — เป็นพฤติกรรมปกติของ PostgreSQL sequence
 
 ## Changelog
+
+- **2026-11-29** — Phase 7 เสร็จ: สมาชิกลูกค้าด้วย Auth.js v5 (Credentials + โครง Google) แยกจาก admin, หน้าบัญชี (โปรไฟล์/ความสนใจ/wishlist), ปุ่มหัวใจ + ติดตามแท็ก, Smart Personalization (localStorage + batch sync + cold-start hydration + rate limit), "แนะนำสำหรับคุณ"; tsc/lint/build ผ่าน; ทดสอบผ่าน HTTP
 
 - **2026-11-29** — Phase 6 เสร็จ: ProductOffer + เปรียบเทียบราคาหลายร้าน (data migration, /go?offer=, ฟอร์มหลายร้าน, AggregateOffer), catalog `/shopping/products`, InstantSearch + `/api/search` + หน้าค้นหา, MobileBottomNav, StickyBuyBar, snap scroll; tsc/lint/build ผ่าน; ทดสอบผ่าน HTTP
 

@@ -25,6 +25,8 @@ description: กฎการสร้างหน้าบ้าน /shopping/**
 | `/shopping/tags/[tag]` | `decodeURIComponent(tag)` แล้วหา `Tag.slug` | `revalidate = 3600` |
 | `/shopping/products` | Catalog: กรอง `category`/`brand`/`platform`/`minPrice`/`maxPrice`, เรียง `sort` (recommended, price_asc, price_desc, popular) + `?page=` | dynamic (อ่าน searchParams) |
 | `/shopping/search?q=` | ผลค้นหาสินค้า + บทความ (อย่างละ 24) | dynamic, **noindex** เสมอ |
+| `/shopping/login` · `/register` | Auth.js (ลูกค้า) | dynamic, noindex |
+| `/shopping/account/{profile,interests,wishlist}` | บัญชีลูกค้า (redirect ไป login พร้อม `callbackUrl` ถ้ายังไม่ login) | dynamic, noindex, `Disallow` ใน robots |
 
 ### หน้าบทความ `/shopping/[category]/[id]`
 
@@ -65,6 +67,15 @@ type Props = { params: Promise<{ category: string; id: string }> };
 - `StickyBuyBar` ในหน้าบทความที่มีสินค้า: อยู่เหนือแถบล่าง (`bottom-[calc(3.5rem+env(safe-area-inset-bottom))]`) → หน้าบทความต้องเพิ่ม `pb-24` บนจอ < md
 - แถบที่ปัดแนวนอน (หมวดหมู่, เมนูหลักมือถือ, แบรนด์, การเรียงใน catalog): `overflow-x-auto snap-x snap-mandatory overscroll-x-contain` + ลูก `snap-start`
 - ปุ่มแตะบนมือถือสูง ≥ 44px (`min-h-11`)
+
+## สมาชิกลูกค้า & Personalization (ห้ามทำให้หน้าร้านกลายเป็น dynamic)
+
+- **ห้ามเรียก `auth()` / `getCurrentCustomer()` ใน layout หรือหน้าที่ cache อยู่** — จะทำให้ทุกหน้าเป็น dynamic
+  ส่วนที่ขึ้นกับผู้ใช้ (เมนูบัญชี, หัวใจ, ปุ่มติดตาม, "แนะนำสำหรับคุณ") เป็น client component อ่าน session ผ่าน `useSession()` (`CustomerProviders` ใน `(public)/layout.tsx`)
+- เรียก `auth()` ได้เฉพาะหน้าที่เป็นของผู้ใช้อยู่แล้ว: `/shopping/login`, `/shopping/register`, `/shopping/account/**` (dynamic + noindex)
+- "แนะนำสำหรับคุณ": server render บทความยอดนิยม (fallback — SEO เห็น) → client สลับเป็นตามหมวดที่สนใจจาก localStorage ผ่าน `GET /api/recommendations?c=` (ผลขึ้นกับหมวด ไม่ใช่ตัวบุคคล → cache ที่ CDN ได้)
+- บันทึกความสนใจ: `<TrackInterest categorySlug>` (หน้าบทความ/หมวด) และ `data-track-product` + `data-track-category` บนลิงก์ไปร้าน (event delegation ใน `usePreferenceSync`) — ลิงก์ affiliate ใหม่ต้องใส่ data attribute ทั้งสองตัว (`AffiliateButton` มี prop `categorySlug`)
+- ปุ่มหัวใจ (`WishlistButton`) อยู่ใน `ProductCatalogCard` และ `ProductCard` แล้ว
 
 ## Status code และ soft-404
 

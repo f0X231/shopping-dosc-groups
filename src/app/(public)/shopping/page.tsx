@@ -4,6 +4,7 @@ import { BrandMallStrip } from "@/components/home/BrandMallStrip";
 import { HeroTrending } from "@/components/home/HeroTrending";
 import { PopularList } from "@/components/home/PopularList";
 import { PopularTags } from "@/components/home/PopularTags";
+import { PersonalizedSection } from "@/components/personalization/PersonalizedSection";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -50,6 +51,9 @@ export default async function ShoppingHomePage() {
       )}
 
       <BrandMallStrip brands={brands} />
+
+      {/* server render = ยอดนิยม (fallback) → client สลับเป็นตามความสนใจ */}
+      <PersonalizedSection fallback={popular} />
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-12">

@@ -20,6 +20,16 @@ mkdir -p \
   "src/app/(public)/shopping/tags/[tag]" \
   "src/app/(public)/shopping/products" \
   "src/app/(public)/shopping/search" \
+  "src/app/(public)/shopping/login" \
+  "src/app/(public)/shopping/register" \
+  "src/app/(public)/shopping/account/profile" \
+  "src/app/(public)/shopping/account/interests" \
+  "src/app/(public)/shopping/account/wishlist" \
+  "src/app/api/auth/[...nextauth]" \
+  src/app/api/customer/sync-preferences \
+  src/app/api/recommendations \
+  src/components/customer \
+  src/components/personalization \
   src/app/api/search \
   src/components/search \
   "src/app/(public)/shopping/[category]/[id]" \
@@ -92,6 +102,16 @@ touch \
   "src/app/(public)/shopping/tags/[tag]/page.tsx" \
   "src/app/(public)/shopping/products/page.tsx" \
   "src/app/(public)/shopping/search/page.tsx" \
+  "src/app/(public)/shopping/login/page.tsx" \
+  "src/app/(public)/shopping/register/page.tsx" \
+  "src/app/(public)/shopping/account/layout.tsx" \
+  "src/app/(public)/shopping/account/page.tsx" \
+  "src/app/(public)/shopping/account/profile/page.tsx" \
+  "src/app/(public)/shopping/account/interests/page.tsx" \
+  "src/app/(public)/shopping/account/wishlist/page.tsx" \
+  "src/app/api/auth/[...nextauth]/route.ts" \
+  src/app/api/customer/sync-preferences/route.ts \
+  src/app/api/recommendations/route.ts \
   src/app/api/search/route.ts \
   "src/app/(public)/shopping/[category]/page.tsx" \
   "src/app/(public)/shopping/[category]/not-found.tsx" \
@@ -133,6 +153,17 @@ touch \
   src/components/layout/ArticleListingPage.tsx \
   src/components/layout/MobileBottomNav.tsx \
   src/components/search/InstantSearch.tsx \
+  src/components/customer/AuthForms.tsx \
+  src/components/customer/GoogleButton.tsx \
+  src/components/customer/AccountForms.tsx \
+  src/components/customer/AccountTabs.tsx \
+  src/components/personalization/CustomerProviders.tsx \
+  src/components/personalization/use-preferences.ts \
+  src/components/personalization/TrackInterest.tsx \
+  src/components/personalization/WishlistButton.tsx \
+  src/components/personalization/TagFollowButton.tsx \
+  src/components/personalization/PersonalizedSection.tsx \
+  src/components/personalization/AccountMenu.tsx \
   src/components/search/SearchDialog.tsx \
   src/components/product/ProductCatalogCard.tsx \
   src/components/product/OfferList.tsx \
@@ -198,6 +229,11 @@ touch \
   src/lib/auth.ts \
   src/lib/session.ts \
   src/lib/product-offers.ts \
+  src/lib/customer-auth.ts \
+  src/lib/client-preferences.ts \
+  src/lib/rate-limit.ts \
+  src/lib/queries/customer.ts \
+  src/lib/validations/customer.ts \
   src/lib/queries/search.ts \
   src/lib/password.ts \
   src/lib/permissions.ts \
@@ -236,11 +272,13 @@ touch \
   src/actions/brand.actions.ts \
   src/actions/coupon.actions.ts \
   src/actions/auth.actions.ts \
-  src/actions/user.actions.ts
+  src/actions/user.actions.ts \
+  src/actions/customer.actions.ts
 
 # ---------- Types ----------
 touch \
   src/types/article-content.ts \
-  src/types/action-result.ts
+  src/types/action-result.ts \
+  src/types/next-auth.d.ts
 
 echo "✔ scaffold complete"

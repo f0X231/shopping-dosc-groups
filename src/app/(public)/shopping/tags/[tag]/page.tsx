@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArticleListingPage } from "@/components/layout/ArticleListingPage";
+import { TagFollowButton } from "@/components/personalization/TagFollowButton";
 import { pagePath, parsePage } from "@/lib/pagination";
 import { getArticlesByTag } from "@/lib/queries/articles";
 import { getTagBySlugOrName } from "@/lib/queries/tags";
@@ -55,6 +56,7 @@ export default async function TagPage({ params, searchParams }: Props) {
       description={`รวมบทความเกี่ยวกับ ${tag.name} ทั้งหมด ${tag.articleCount} บทความ`}
       basePath={basePath}
       data={data}
+      headerAction={<TagFollowButton tagId={tag.id} tagName={tag.name} returnTo={basePath} />}
       breadcrumbs={[
         { name: "หน้าแรก", path: "/shopping" },
         { name: `#${tag.name}`, path: basePath },
