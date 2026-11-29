@@ -25,6 +25,8 @@ export const viewport: Viewport = {
   themeColor: "#d6283b",
   width: "device-width",
   initialScale: 1,
+  // ให้ env(safe-area-inset-*) ใช้ได้ (แถบเมนูล่างบน iPhone)
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

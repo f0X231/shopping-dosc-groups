@@ -5,7 +5,7 @@ import { ArticleGrid } from "@/components/article/ArticleGrid";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { CouponCard } from "@/components/coupon/CouponCard";
 import { Breadcrumbs } from "@/components/layout/Breadcrumbs";
-import { ProductCard } from "@/components/product/ProductCard";
+import { ProductCatalogCard } from "@/components/product/ProductCatalogCard";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getArticlesByBrand } from "@/lib/queries/articles";
@@ -97,9 +97,9 @@ export default async function BrandPage({ params }: Props) {
         <section aria-label={`สินค้า ${brand.name}`}>
           <SectionHeading title={`สินค้าแนะนำจาก ${brand.name}`} />
           {brand.products.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
               {brand.products.map((product) => (
-                <ProductCard key={product.id} product={product} variant="grid" />
+                <ProductCatalogCard key={product.id} product={product} />
               ))}
             </div>
           ) : (

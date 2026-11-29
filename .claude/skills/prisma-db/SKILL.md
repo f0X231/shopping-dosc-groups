@@ -22,10 +22,14 @@ description: กฎการออกแบบและแก้ไข Prisma sc
 - **Brand** — แบรนด์ใน Mall; `isFeatured` = "แบรนด์ดัง" บนหน้าแรก
 - **Article** — `id Int @default(autoincrement())` เริ่มที่ **1000000**; `content` เป็น `Json` (Tiptap JSON, ดู `src/types/article-content.ts`); `type` = `REVIEW | PROMOTION | GUIDE`
 - **Tag / ArticleTag** — many-to-many แบบ explicit (composite PK + index ที่ `tagId`); `slug` เป็นภาษาไทยได้
-- **Product** — คลังสินค้า affiliate กลาง; ราคาเป็น `Decimal(12,2)`; `@@unique([platform, sku])`; `clickCount` เป็นตัวนับสะสม
+- **Product** — คลังสินค้า affiliate กลาง; `clickCount` เป็นตัวนับสะสม; `price`/`originalPrice`/`affiliateUrl`/`platform` เป็น **ค่าสรุปจาก offer ที่ถูกที่สุด** (denormalized เพื่อ index `[isActive, price]` ของ catalog) — ห้ามแก้ตรง ให้เรียก `recomputeProductSummary(tx, productId)` (`src/lib/product-offers.ts`) ทุกครั้งหลังแก้ offer ใน transaction เดียวกัน
+- **ProductOffer** — ร้านค้าของสินค้า (หลายแพลตฟอร์ม): `platform`, `storeName?`, `price`, `originalPrice?`, `affiliateUrl`, `isActive`, `isBestPrice` (คำนวณ — มีได้ 1 ต่อสินค้า); แก้แบบ diff ตาม id (ห้ามลบทั้งหมดแล้วสร้างใหม่ — `ClickLog.offerId` จะหลุด)
 - **ArticleProduct** — join พร้อม `sortOrder` (อันดับ 1–10), `highlight`, `note`
 - **Coupon** — `@@unique([platform, code])`; หมดอายุดูจาก `expiresAt`
-- **ClickLog** — `BigInt` id, append-only; เก็บ `ipHash` เท่านั้น (ห้ามเก็บ IP ดิบ — PDPA)
+- **ClickLog** — `BigInt` id, append-only; เก็บ `ipHash` เท่านั้น (ห้ามเก็บ IP ดิบ — PDPA); `offerId` = ร้านที่ถูกคลิก (SetNull)
+- **User** — ทีมงาน CMS; `email` unique (เก็บตัวพิมพ์เล็ก), `passwordHash` (scrypt — `src/lib/password.ts`), `role` = `ADMIN | EDITOR | WRITER`, `isActive`, `lastLoginAt`
+- **Audit trail** — `Article` และ `Product` มี `authorId` / `updatedById` → `User` (`onDelete: SetNull`) ใช้ relation name `ArticleAuthor`/`ArticleUpdatedBy`/`ProductAuthor`/`ProductUpdatedBy`
+- ห้ามลบ User ที่เคยเขียนบทความ ให้ตั้ง `isActive = false` แทน (เก็บประวัติไว้)
 
 ## กฎการแก้ schema
 
@@ -75,5 +79,7 @@ import { prisma } from "@/lib/prisma"; // ใช้ฝั่ง server เท่
 ## Seed
 
 - ใช้ `upsert` ด้วย `slug` หรือ `createMany({ skipDuplicates: true })` เพื่อให้รันซ้ำได้
+- บัญชี ADMIN ตั้งต้นมาจาก `ADMIN_EMAIL`/`ADMIN_PASSWORD` — seed ซ้ำไม่เขียนทับรหัสผ่าน (ยกเว้น `SEED_RESET_ADMIN_PASSWORD=true`)
+- Prisma 7: `migrate dev` ไม่ generate client ให้อัตโนมัติ → รัน `npx prisma generate` ต่อทุกครั้ง
 - ข้อมูลหมวดหมู่ต้อง import จาก `src/lib/constants/categories.ts` ห้ามคัดลอกรายการมาใส่
 - ห้าม seed ข้อมูลสินค้า/ราคาปลอมลง production

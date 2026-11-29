@@ -28,7 +28,8 @@ export function RowAction({ action, label, confirmMessage, variant = "outline" }
   }
 
   return (
-    <Button size="sm" variant={variant} onClick={handleClick} disabled={pending}>
+    // มือถือ: ปุ่มสูง 44px กดด้วยนิ้วโป้งได้ง่าย
+    <Button size="sm" variant={variant} onClick={handleClick} disabled={pending} className="h-11 flex-1 px-4 md:h-8 md:flex-none md:px-3">
       {pending ? "กำลังทำ…" : label}
     </Button>
   );

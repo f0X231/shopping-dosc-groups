@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireRole } from "@/lib/auth";
+import { CAN } from "@/lib/permissions";
 import Link from "next/link";
 import { deleteBrand } from "@/actions/brand.actions";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -12,6 +14,7 @@ import { brandPath } from "@/lib/seo";
 export const metadata: Metadata = { title: "แบรนด์" };
 
 export default async function AdminBrandsPage() {
+  await requireRole(CAN.manageBrands);
   const brands = await listBrands();
 
   return (

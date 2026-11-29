@@ -7,7 +7,10 @@ import { cn } from "@/lib/utils";
 interface AffiliateButtonProps {
   productId: number;
   articleId?: number;
+  /** ร้านที่เลือก (ไม่ระบุ = ร้านที่ถูกที่สุด) */
+  offerId?: number;
   platform: Platform;
+  label?: string;
   className?: string;
 }
 
@@ -15,10 +18,10 @@ interface AffiliateButtonProps {
  * ปุ่มซื้อสินค้า — ลิงก์ผ่าน /go/[productId] เสมอ (นับคลิก) ห้ามลิงก์ affiliateUrl ตรง
  * rel="sponsored nofollow" ตามแนวทางของ Google สำหรับลิงก์ affiliate
  */
-export function AffiliateButton({ productId, articleId, platform, className }: AffiliateButtonProps) {
+export function AffiliateButton({ productId, articleId, offerId, platform, label, className }: AffiliateButtonProps) {
   return (
     <a
-      href={goPath(productId, articleId)}
+      href={goPath(productId, articleId, offerId)}
       target="_blank"
       rel="sponsored nofollow noopener"
       className={cn(
@@ -26,7 +29,7 @@ export function AffiliateButton({ productId, articleId, platform, className }: A
         className,
       )}
     >
-      ดูราคาที่ {PLATFORM_LABEL[platform]}
+      {label ?? `ดูราคาที่ ${PLATFORM_LABEL[platform]}`}
       <ExternalLink className="size-4" aria-hidden />
     </a>
   );

@@ -3,7 +3,7 @@ import { cache } from "react";
 import type { ArticleType, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PAGE_SIZE, type Paginated, toPaginated } from "@/lib/pagination";
-import { type ProductCardData, productCardSelect, toProductCard } from "@/lib/queries/products";
+import { type ProductCardData, productCardSelect, sellableProductWhere, toProductCard } from "@/lib/queries/products";
 
 /** ฟิลด์สำหรับการ์ดบทความ — ไม่ดึง content (JSON ใหญ่) */
 export const articleCardSelect = {
@@ -124,7 +124,7 @@ const articleDetailSelect = {
   brand: { select: { name: true, slug: true } },
   tags: { select: { tag: { select: { name: true, slug: true } } } },
   products: {
-    where: { product: { isActive: true } },
+    where: { product: sellableProductWhere },
     orderBy: { sortOrder: "asc" },
     select: { sortOrder: true, highlight: true, note: true, product: { select: productCardSelect } },
   },

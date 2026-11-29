@@ -8,6 +8,7 @@ import { TiptapRenderer } from "@/components/article/TiptapRenderer";
 import { ViewTracker } from "@/components/article/ViewTracker";
 import { Breadcrumbs } from "@/components/layout/Breadcrumbs";
 import { ProductSummary } from "@/components/product/ProductSummary";
+import { StickyBuyBar } from "@/components/product/StickyBuyBar";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getArticleById, getRelatedArticles } from "@/lib/queries/articles";
@@ -106,7 +107,8 @@ export default async function ArticlePage({ params }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
+    // มีแถบซื้อลอยบนมือถือ → เว้นที่ด้านล่างไม่ให้บังเนื้อหาท้ายบทความ
+    <div className={`mx-auto max-w-7xl px-4 py-6 sm:py-8 ${article.products.length > 0 ? "pb-24 sm:pb-24 md:pb-8" : ""}`}>
       <JsonLd data={jsonLd} />
       <ViewTracker articleId={article.id} />
 
@@ -131,6 +133,8 @@ export default async function ArticlePage({ params }: Props) {
         <ProductSummary entries={article.products} articleId={article.id} />
         <ArticleTags tags={article.tags} />
       </article>
+
+      {article.products.length > 0 ? <StickyBuyBar entries={article.products} articleId={article.id} /> : null}
 
       {related.length > 0 ? (
         <section aria-label="บทความที่เกี่ยวข้อง" className="mt-16 border-t border-border pt-10">

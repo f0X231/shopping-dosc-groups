@@ -1,45 +1,51 @@
 import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import {
-  ADMIN_SESSION_COOKIE,
-  SESSION_MAX_AGE_SECONDS,
-  signSessionToken,
-  verifySessionToken,
-} from "@/lib/session";
+import { cache } from "react";
+import type { Role } from "@/generated/prisma/enums";
+import { prisma } from "@/lib/prisma";
+import { ADMIN_SESSION_COOKIE, createSessionToken, readSessionToken, SESSION_MAX_AGE_SECONDS } from "@/lib/session";
 
-const MIN_PASSWORD_LENGTH = 12;
-
-export function isAdminPasswordConfigured(): boolean {
-  return (process.env.ADMIN_PASSWORD ?? "").length >= MIN_PASSWORD_LENGTH;
-}
-
-/** เทียบรหัสผ่านแบบ constant-time (hash ก่อนเพื่อให้ความยาวเท่ากัน) */
-export function verifyAdminPassword(input: string): boolean {
-  const expected = process.env.ADMIN_PASSWORD ?? "";
-  if (expected.length < MIN_PASSWORD_LENGTH) return false;
-  const a = createHash("sha256").update(input).digest();
-  const b = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(a, b);
-}
-
-export async function isAdmin(): Promise<boolean> {
-  const store = await cookies();
-  return verifySessionToken(store.get(ADMIN_SESSION_COOKIE)?.value);
+export interface SessionUser {
+  id: number;
+  email: string;
+  name: string;
+  role: Role;
 }
 
 /**
- * เรียกบรรทัดแรกของทุก admin layout / Server Action
- * ไม่ผ่าน → redirect ไปหน้า login (redirect() throw จึงไม่ทำงานต่อ)
+ * ผู้ใช้ที่ login อยู่ (หรือ null) — อ่าน role/isActive จาก DB ทุก request
+ * cache() = query ครั้งเดียวต่อ request แม้เรียกหลายที่
  */
-export async function requireAdmin(): Promise<void> {
-  if (!(await isAdmin())) redirect("/admin/login");
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  const store = await cookies();
+  const session = await readSessionToken(store.get(ADMIN_SESSION_COOKIE)?.value);
+  if (!session) return null;
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { id: true, email: true, name: true, role: true, isActive: true },
+  });
+  if (!user?.isActive) return null;
+  return { id: user.id, email: user.email, name: user.name, role: user.role };
+});
+
+/**
+ * ใช้ในทุก page / layout / Server Action ของหลังบ้าน
+ * - ยังไม่ login / บัญชีถูกระงับ → /admin/login
+ * - role ไม่อยู่ใน allowedRoles → /admin/dashboard?denied=1
+ * redirect() throw จึงไม่ทำงานต่อหลังบรรทัดนี้
+ */
+export async function requireRole(allowedRoles: readonly Role[]): Promise<SessionUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/admin/login");
+  if (!allowedRoles.includes(user.role)) redirect("/admin/dashboard?denied=1");
+  return user;
 }
 
-export async function createAdminSession(): Promise<void> {
+export async function createUserSession(user: { id: number; role: Role }): Promise<void> {
   const store = await cookies();
-  store.set(ADMIN_SESSION_COOKIE, await signSessionToken(), {
+  store.set(ADMIN_SESSION_COOKIE, await createSessionToken({ userId: user.id, role: user.role }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -48,7 +54,7 @@ export async function createAdminSession(): Promise<void> {
   });
 }
 
-export async function destroyAdminSession(): Promise<void> {
+export async function destroyUserSession(): Promise<void> {
   const store = await cookies();
   store.delete(ADMIN_SESSION_COOKIE);
 }

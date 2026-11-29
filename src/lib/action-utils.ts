@@ -11,12 +11,22 @@ export function ok<T>(data: T): ActionResult<T> {
   return { ok: true, data };
 }
 
+/**
+ * fieldErrors มีทั้ง key ระดับบน ("offers") และ path เต็มของช่องที่ซ้อนอยู่ ("offers.0.price")
+ * เพื่อให้ฟอร์มที่มีรายการซ้อน (เช่น offers) ชี้ error ได้ถึงแถว
+ */
 export function validationError(error: z.ZodError): ActionResult<never> {
   const flat = z.flattenError(error);
+  const fieldErrors: Record<string, string[] | undefined> = { ...(flat.fieldErrors as Record<string, string[] | undefined>) };
+  for (const issue of error.issues) {
+    if (issue.path.length < 2) continue;
+    const key = issue.path.map(String).join(".");
+    fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+  }
   return {
     ok: false,
     error: flat.formErrors[0] ?? "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบช่องที่มีข้อความสีแดง",
-    fieldErrors: flat.fieldErrors as Record<string, string[] | undefined>,
+    fieldErrors,
   };
 }
 

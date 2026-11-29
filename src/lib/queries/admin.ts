@@ -6,7 +6,7 @@ import { type Paginated, toPaginated } from "@/lib/pagination";
 
 /**
  * Query ของหลังบ้าน — ไม่กรอง published (แอดมินเห็นทุกอย่าง) และไม่ใช้ React cache
- * ผู้เรียกต้องผ่าน requireAdmin() มาแล้ว (อยู่ใต้ (protected)/layout.tsx)
+ * ผู้เรียกต้องผ่าน requireRole() มาแล้ว (อยู่ใต้ (protected)/layout.tsx + page)
  */
 
 const ADMIN_PAGE_SIZE = 20;
@@ -30,6 +30,8 @@ export interface ArticleListFilters {
   type?: ArticleType;
   status?: "published" | "draft";
   categoryId?: number;
+  /** WRITER: เห็นเฉพาะบทความของตัวเอง */
+  authorId?: number;
   page: number;
 }
 
@@ -46,6 +48,7 @@ export async function listArticles(filters: ArticleListFilters) {
     ...(filters.type ? { type: filters.type } : {}),
     ...(filters.status ? { published: filters.status === "published" } : {}),
     ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
+    ...(filters.authorId ? { authorId: filters.authorId } : {}),
   };
 
   const [items, total] = await prisma.$transaction([
@@ -60,7 +63,10 @@ export async function listArticles(filters: ArticleListFilters) {
         isFeatured: true,
         viewCount: true,
         updatedAt: true,
+        authorId: true,
         category: { select: { name: true, slug: true } },
+        author: { select: { name: true } },
+        updatedBy: { select: { name: true } },
         _count: { select: { products: true, clickLogs: true } },
       },
       orderBy: [{ updatedAt: "desc" }],
@@ -77,6 +83,8 @@ export async function getArticleForEdit(id: number) {
     where: { id },
     include: {
       category: { select: { slug: true } },
+      author: { select: { name: true } },
+      updatedBy: { select: { name: true } },
       tags: { select: { tag: { select: { name: true } } } },
       products: {
         orderBy: { sortOrder: "asc" },
@@ -136,7 +144,10 @@ export async function listProducts(filters: { q?: string; platform?: Platform; p
     clickCount: number;
     brandName: string | null;
     articleCount: number;
+    offerCount: number;
     updatedAt: Date;
+    authorName: string | null;
+    updatedByName: string | null;
   }>
 > {
   const where: Prisma.ProductWhereInput = {
@@ -166,7 +177,9 @@ export async function listProducts(filters: { q?: string; platform?: Platform; p
         clickCount: true,
         updatedAt: true,
         brand: { select: { name: true } },
-        _count: { select: { articles: true } },
+        author: { select: { name: true } },
+        updatedBy: { select: { name: true } },
+        _count: { select: { articles: true, offers: { where: { isActive: true } } } },
       },
       orderBy: { updatedAt: "desc" },
       skip: (filters.page - 1) * ADMIN_PAGE_SIZE,
@@ -175,20 +188,39 @@ export async function listProducts(filters: { q?: string; platform?: Platform; p
     prisma.product.count({ where }),
   ]);
 
-  const items = rows.map(({ brand, _count, price, originalPrice, ...p }) => ({
+  const items = rows.map(({ brand, author, updatedBy, _count, price, originalPrice, ...p }) => ({
     ...p,
+    authorName: author?.name ?? null,
+    updatedByName: updatedBy?.name ?? null,
     price: price.toString(),
     originalPrice: originalPrice?.toString() ?? null,
     brandName: brand?.name ?? null,
     articleCount: _count.articles,
+    offerCount: _count.offers,
   }));
   return toPaginated(items, total, filters.page, ADMIN_PAGE_SIZE);
 }
 
 export async function getProductForEdit(id: number) {
-  const product = await prisma.product.findUnique({ where: { id } });
+  const product = await prisma.product.findUnique({
+    where: { id },
+    include: {
+      author: { select: { name: true } },
+      updatedBy: { select: { name: true } },
+      offers: { orderBy: [{ price: "asc" }, { id: "asc" }] },
+    },
+  });
   if (!product) return null;
-  return { ...product, price: product.price.toString(), originalPrice: product.originalPrice?.toString() ?? null };
+  return {
+    ...product,
+    price: product.price.toString(),
+    originalPrice: product.originalPrice?.toString() ?? null,
+    offers: product.offers.map((o) => ({
+      ...o,
+      price: o.price.toString(),
+      originalPrice: o.originalPrice?.toString() ?? null,
+    })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -242,4 +274,31 @@ export async function getCouponForEdit(id: number) {
     minSpend: money(coupon.minSpend),
     maxDiscount: money(coupon.maxDiscount),
   };
+}
+
+// ---------------------------------------------------------------------------
+//  Users
+// ---------------------------------------------------------------------------
+
+export async function listUsers() {
+  return prisma.user.findMany({
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      isActive: true,
+      lastLoginAt: true,
+      createdAt: true,
+      _count: { select: { articlesAuthored: true } },
+    },
+    orderBy: [{ isActive: "desc" }, { role: "asc" }, { name: "asc" }],
+  });
+}
+
+export async function getUserForEdit(id: number) {
+  return prisma.user.findUnique({
+    where: { id },
+    select: { id: true, email: true, name: true, role: true, isActive: true },
+  });
 }

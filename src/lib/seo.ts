@@ -37,9 +37,22 @@ export function tagPath(tagSlug: string): string {
   return `/shopping/tags/${encodeURIComponent(tagSlug)}`;
 }
 
-/** ลิงก์ affiliate ผ่าน click tracker */
-export function goPath(productId: number, articleId?: number): string {
-  return articleId ? `/go/${productId}?a=${articleId}` : `/go/${productId}`;
+export const CATALOG_PATH = "/shopping/products";
+
+export function searchPath(q: string): string {
+  return `/shopping/search?q=${encodeURIComponent(q)}`;
+}
+
+/**
+ * ลิงก์ affiliate ผ่าน click tracker
+ * offerId = ร้านที่ผู้ใช้เลือก (ไม่ระบุ → offer ที่ถูกที่สุด ณ ตอนคลิก)
+ */
+export function goPath(productId: number, articleId?: number, offerId?: number): string {
+  const params = new URLSearchParams();
+  if (articleId) params.set("a", String(articleId));
+  if (offerId) params.set("offer", String(offerId));
+  const qs = params.toString();
+  return qs ? `/go/${productId}?${qs}` : `/go/${productId}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +190,8 @@ interface ProductJsonLdInput {
   imageUrl: string | null;
   price: string;
   brand: { name: string } | null;
+  /** offer ที่เปิดอยู่ (หลายร้าน → AggregateOffer) */
+  offers?: ReadonlyArray<{ price: string }>;
 }
 
 /**
@@ -190,17 +205,36 @@ export function productJsonLd(product: ProductJsonLdInput, pagePath: string): Js
     description: product.description ?? undefined,
     image: product.imageUrl ? [absoluteUrl(product.imageUrl)] : undefined,
     brand: product.brand ? { "@type": "Brand", name: product.brand.name } : undefined,
-    offers: {
+    offers: productOffersJsonLd(product, `${absoluteUrl(pagePath)}#product-${product.id}`),
+  };
+}
+
+/** 1 ร้าน → Offer, หลายร้าน → AggregateOffer (lowPrice/highPrice/offerCount) */
+function productOffersJsonLd(product: ProductJsonLdInput, url: string): JsonLdObject {
+  const prices = (product.offers?.length ? product.offers.map((o) => Number(o.price)) : [Number(product.price)]).filter(
+    Number.isFinite,
+  );
+  if (prices.length <= 1) {
+    return {
       "@type": "Offer",
       price: product.price,
       priceCurrency: "THB",
       availability: "https://schema.org/InStock",
-      url: `${absoluteUrl(pagePath)}#product-${product.id}`,
-    },
+      url,
+    };
+  }
+  return {
+    "@type": "AggregateOffer",
+    lowPrice: Math.min(...prices).toFixed(2),
+    highPrice: Math.max(...prices).toFixed(2),
+    offerCount: prices.length,
+    priceCurrency: "THB",
+    availability: "https://schema.org/InStock",
+    url,
   };
 }
 
-/** ItemList ของสินค้า — ใช้กับบทความจัดอันดับและหน้าแบรนด์ */
+/** ItemList ของสินค้า — ใช้กับบทความจัดอันดับ, หน้าแบรนด์ และ catalog */
 export function productItemListJsonLd(
   products: ReadonlyArray<ProductJsonLdInput>,
   pagePath: string,

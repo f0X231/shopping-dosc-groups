@@ -34,6 +34,7 @@ export const DISCOUNT_TYPE_LABEL: Record<DiscountType, string> = {
 /** เมนูหลักของ Navbar */
 export const MAIN_NAV = [
   { href: "/shopping", label: "หน้าแรก" },
+  { href: "/shopping/products", label: "รวมสินค้า" },
   { href: "/shopping/all-latest", label: "บทความล่าสุด" },
   { href: "/shopping/reviews", label: "รีวิว" },
   { href: "/shopping/promotion", label: "โปรโมชั่น" },

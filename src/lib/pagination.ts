@@ -21,5 +21,6 @@ export function toPaginated<T>(items: T[], total: number, page: number, pageSize
 
 /** path ของหน้าที่ N — หน้า 1 ไม่มี query string (canonical เดียว) */
 export function pagePath(basePath: string, page: number): string {
-  return page <= 1 ? basePath : `${basePath}?page=${page}`;
+  if (page <= 1) return basePath;
+  return `${basePath}${basePath.includes("?") ? "&" : "?"}page=${page}`;
 }

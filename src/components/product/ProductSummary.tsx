@@ -22,9 +22,18 @@ export function ProductSummary({ entries, articleId }: { entries: ArticleProduct
                 {product.name}
               </a>
               {highlight ? <p className="text-sm text-muted-foreground">{highlight}</p> : null}
+              {product.offers.length > 1 ? (
+                <p className="text-xs text-muted-foreground">เปรียบเทียบ {product.offers.length} ร้าน — ดูในการ์ดสินค้าด้านบน</p>
+              ) : null}
             </div>
             <PriceTag price={product.price} originalPrice={product.originalPrice} />
-            <AffiliateButton productId={product.id} articleId={articleId} platform={product.platform} className="sm:w-auto" />
+            <AffiliateButton
+              productId={product.id}
+              articleId={articleId}
+              offerId={product.offers[0]?.id}
+              platform={product.platform}
+              className="min-h-11 sm:w-auto"
+            />
           </li>
         ))}
       </ol>

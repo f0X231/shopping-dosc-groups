@@ -6,6 +6,7 @@ import { brandPath } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { CoverImage } from "@/components/ui/CoverImage";
 import { AffiliateButton } from "@/components/product/AffiliateButton";
+import { OfferList } from "@/components/product/OfferList";
 import { PriceTag } from "@/components/product/PriceTag";
 
 interface ProductCardProps {
@@ -80,14 +81,24 @@ export function ProductCard({ product, articleId, rank, highlight, note, variant
         ) : null}
 
         <div className="mt-auto flex flex-col gap-3 pt-2 sm:flex-row sm:items-end sm:justify-between">
-          <PriceTag price={product.price} originalPrice={product.originalPrice} size={inline ? "lg" : "sm"} />
+          <div>
+            {product.offers.length > 1 ? <p className="text-xs text-muted-foreground">ราคาเริ่มต้น</p> : null}
+            <PriceTag price={product.price} originalPrice={product.originalPrice} size={inline ? "lg" : "sm"} />
+          </div>
           <AffiliateButton
             productId={product.id}
             articleId={articleId}
+            offerId={product.offers[0]?.id}
             platform={product.platform}
-            className={inline ? "w-full sm:w-auto" : "w-full"}
+            className={inline ? "min-h-11 w-full sm:w-auto" : "min-h-11 w-full"}
           />
         </div>
+        {inline && product.offers.length > 1 ? (
+          <div className="pt-1">
+            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">เปรียบเทียบราคา {product.offers.length} ร้าน</p>
+            <OfferList productId={product.id} articleId={articleId} offers={product.offers} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

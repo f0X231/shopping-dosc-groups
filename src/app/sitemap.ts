@@ -31,6 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     { url: absoluteUrl("/shopping"), lastModified: now, changeFrequency: "hourly", priority: 1 },
     { url: absoluteUrl("/shopping/all-latest"), lastModified: now, changeFrequency: "hourly", priority: 0.9 },
+    { url: absoluteUrl("/shopping/products"), lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: absoluteUrl("/shopping/reviews"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absoluteUrl("/shopping/promotion"), lastModified: now, changeFrequency: "daily", priority: 0.8 },
     { url: absoluteUrl("/shopping/coupon"), lastModified: now, changeFrequency: "daily", priority: 0.8 },

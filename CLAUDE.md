@@ -34,35 +34,42 @@ src/app/
 │   ├── reviews/ promotion/ coupon/
 │   ├── mall/  mall/[brand]/      รวมสินค้า + บทความของแบรนด์
 │   ├── tags/[tag]/               แท็กภาษาไทย (decodeURIComponent)
+│   ├── products/                 Catalog สินค้า + ตัวกรอง/เรียง (เปรียบเทียบราคาหลายร้าน)
+│   ├── search/                   ผลการค้นหา (noindex)
 │   └── [category]/               12 หมวดหลัก (ดู src/lib/constants/categories.ts)
 │       └── [id]/                 บทความ — id เป็นตัวเลข เริ่มที่ 1000000
 ├── (admin)/admin/                CMS
 │   ├── login/                    หน้า login (นอก protected)
-│   └── (protected)/              requireAdmin() ใน layout: dashboard, articles, products, brands, coupons
-├── go/[productId]/route.ts       Click tracking → 302 ไป affiliateUrl
+│   └── (protected)/              requireRole() ใน layout + ทุก page: dashboard, articles, products, brands, coupons, users, account
+├── go/[productId]/route.ts       Click tracking → 302 ไปร้านที่เลือก (?offer=) หรือร้านที่ถูกที่สุด
+├── api/search/route.ts           คำแนะนำสำหรับ InstantSearch
+├── api/admin/upload/route.ts     อัปโหลดรูป (sharp → WebP)
+├── uploads/[...path]/route.ts    เสิร์ฟไฟล์ที่อัปโหลด (STORAGE_DRIVER=local)
 ├── sitemap.ts  robots.ts
 ```
 
 กฎ routing:
 - **12 หมวดหมู่** อยู่ใน `src/lib/constants/categories.ts` ไฟล์เดียว — ห้าม hard-code slug ที่อื่น; seed, `generateStaticParams` และ nav อ่านจากไฟล์นี้
-- segment แบบ static (`all-latest`, `reviews`, `promotion`, `coupon`, `mall`, `tags`) ห้ามใช้เป็น category slug (`RESERVED_SHOPPING_SEGMENTS`)
+- segment แบบ static (`all-latest`, `reviews`, `promotion`, `coupon`, `mall`, `tags`, `products`, `search`) ห้ามใช้เป็น category slug (`RESERVED_SHOPPING_SEGMENTS`)
 - URL บทความคือ `/shopping/{category.slug}/{article.id}` ถ้า slug ใน URL ไม่ตรงกับหมวดจริงของบทความ ให้ `permanentRedirect` ไป URL ที่ถูก
 - สร้าง path ด้วย helper ใน `src/lib/seo.ts` (`articlePath`, `tagPath`, `goPath`) ห้ามประกอบ string เอง
-- ลิงก์ affiliate ทุกจุดต้องผ่าน `/go/[productId]?a=[articleId]` และมี `rel="sponsored nofollow noopener"` ห้ามลิงก์ไป `affiliateUrl` ตรง ๆ
+- ลิงก์ affiliate ทุกจุดต้องผ่าน `goPath(productId, articleId?, offerId?)` → `/go/...` และมี `rel="sponsored nofollow noopener"` ห้ามลิงก์ไป `affiliateUrl` ตรง ๆ
+- ราคา/ร้านของสินค้าอยู่ใน `ProductOffer` — `Product.price` ฯลฯ เป็นค่าสรุปที่คำนวณด้วย `recomputeProductSummary()` ห้ามเขียนตรง
 
 ## Coding Standards
 
 - **Server Components เป็นค่าเริ่มต้น** ใส่ `'use client'` เฉพาะ component ที่ต้องใช้ state, effect, event handler หรือ browser API และทำให้ client component เล็กที่สุด (leaf)
 - **อ่านข้อมูล** ผ่านฟังก์ชันใน `src/lib/queries/*` (มี `import "server-only"`) ห้ามเรียก `prisma` ใน component โดยตรง
 - **เขียนข้อมูล** ผ่าน Server Actions ใน `src/actions/*.actions.ts` เท่านั้น ทุก action ต้อง:
-  1. ตรวจสิทธิ์ admin ก่อน (`requireAdmin()` จาก `src/lib/auth.ts`) — ไม่มีข้อยกเว้น รวมถึง action ที่แค่อ่านข้อมูล
+  1. ตรวจสิทธิ์ก่อนด้วย `requireRole(CAN.xxx)` (`src/lib/auth.ts` + `src/lib/permissions.ts`) — ไม่มีข้อยกเว้น รวมถึง action ที่แค่อ่านข้อมูล; การเขียนข้อมูล Article/Product ต้องตั้ง `updatedById`
   2. validate input ด้วย zod schema จาก `src/lib/validations/*`
   3. คืนค่าเป็น `ActionResult<T>` (`src/types/action-result.ts`) ไม่ throw ไปถึง client
   4. เรียก helper ใน `src/lib/revalidate.ts` เพื่อ revalidate หน้าที่ได้รับผลกระทบ
 - **ห้ามใช้ `any`** ให้ใช้ `unknown` แล้ว narrow, หรือใช้ type จาก Prisma (`Prisma.ArticleGetPayload<...>`)
 - ห้ามใช้ `@ts-ignore`; ถ้าจำเป็นจริงให้ใช้ `@ts-expect-error` พร้อมเหตุผล
 - เงินเป็น `Decimal` ใน DB — แปลงเป็น string/number ที่ขอบเขต query ก่อนส่งให้ client component
-- รูปภาพใช้ `next/image` เสมอ (`alt` ภาษาไทยที่สื่อความหมาย); โดเมนรูปภายนอกเพิ่มที่ `src/lib/image-hosts.ts` เท่านั้น
+- รูปภาพใช้ `next/image` เสมอ (`alt` ภาษาไทยที่สื่อความหมาย); โดเมนรูปภายนอกเพิ่มที่ `src/lib/image-hosts.ts` เท่านั้น; รูปที่ทีมงานใส่ต้องผ่าน `ImageUploader` → `/api/admin/upload` (ห้ามเขียนไฟล์ลง `public/` ตอน runtime)
+- สิทธิ์ใน UI (ซ่อนปุ่ม) ใช้ `can()` จาก `src/lib/permissions.ts` — แต่ต้องตรวจซ้ำฝั่ง server เสมอ
 - ข้อความที่ผู้ใช้เห็นเป็นภาษาไทย; ชื่อตัวแปร/ฟังก์ชัน/คอมเมนต์โค้ดเป็นภาษาอังกฤษหรือไทยก็ได้ แต่ให้สม่ำเสมอในไฟล์
 
 ## Skills

@@ -11,9 +11,9 @@ export function BrandMallStrip({ brands }: { brands: BrandCardData[] }) {
   return (
     <section aria-label="แบรนด์ดังโปรเด็ด">
       <SectionHeading title="แบรนด์ดังโปรเด็ด" href="/shopping/mall" linkLabel="ดูแบรนด์ทั้งหมด" />
-      <ul className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0 lg:grid-cols-6">
+      <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:px-0 lg:grid-cols-6">
         {brands.map((brand) => (
-          <li key={brand.id} className="w-28 shrink-0 sm:w-auto">
+          <li key={brand.id} className="w-28 shrink-0 snap-start sm:w-auto">
             <Link
               href={brandPath(brand.slug)}
               className="group flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-center transition-shadow hover:shadow-md"

@@ -1,4 +1,5 @@
 import { Footer } from "@/components/layout/Footer";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { Navbar } from "@/components/layout/Navbar";
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
@@ -11,8 +12,12 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
         ข้ามไปยังเนื้อหา
       </a>
       <Navbar />
-      <main id="main">{children}</main>
-      <Footer />
+      {/* มือถือ: เว้นที่ด้านล่างให้แถบเมนูล่าง (3.5rem + safe area) */}
+      <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+        <main id="main">{children}</main>
+        <Footer />
+      </div>
+      <MobileBottomNav />
     </>
   );
 }

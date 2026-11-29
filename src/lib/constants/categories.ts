@@ -84,4 +84,6 @@ export const RESERVED_SHOPPING_SEGMENTS = [
   "coupon",
   "mall",
   "tags",
+  "products",
+  "search",
 ] as const;

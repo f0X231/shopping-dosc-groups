@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBrand, updateBrand } from "@/actions/brand.actions";
 import { CheckboxField, Field, FormError } from "@/components/admin/form-fields";
+import { ImageUploader } from "@/components/admin/ImageUploader";
 import { useActionForm } from "@/components/admin/use-action-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -86,11 +87,11 @@ export function BrandForm({ id, initial }: { id?: number; initial: BrandFormValu
               aria-invalid={!!fieldError("slug")}
             />
           </Field>
-          <Field id="logoUrl" label="URL โลโก้" error={fieldError("logoUrl")}>
-            <Input id="logoUrl" value={values.logoUrl} onChange={(e) => set("logoUrl", e.target.value)} aria-invalid={!!fieldError("logoUrl")} />
+          <Field id="logoUrl" label="โลโก้" hint="แนะนำรูปสี่เหลี่ยมจัตุรัส พื้นหลังโปร่งใส" error={fieldError("logoUrl")}>
+            <ImageUploader id="logoUrl" purpose="logo" aspect="square" value={values.logoUrl} onChange={(url) => set("logoUrl", url)} invalid={!!fieldError("logoUrl")} />
           </Field>
-          <Field id="bannerUrl" label="URL แบนเนอร์" error={fieldError("bannerUrl")}>
-            <Input id="bannerUrl" value={values.bannerUrl} onChange={(e) => set("bannerUrl", e.target.value)} aria-invalid={!!fieldError("bannerUrl")} />
+          <Field id="bannerUrl" label="แบนเนอร์" hint="อัตราส่วนประมาณ 4:1" error={fieldError("bannerUrl")}>
+            <ImageUploader id="bannerUrl" purpose="banner" aspect="banner" value={values.bannerUrl} onChange={(url) => set("bannerUrl", url)} invalid={!!fieldError("bannerUrl")} />
           </Field>
           <Field id="websiteUrl" label="เว็บไซต์แบรนด์" error={fieldError("websiteUrl")}>
             <Input id="websiteUrl" type="url" value={values.websiteUrl} onChange={(e) => set("websiteUrl", e.target.value)} />

@@ -38,7 +38,7 @@ export const optionalImageUrl = z
   .nullish()
   .transform((v) => (v ? v : null))
   .refine((v) => v === null || isAllowedImageUrl(v), {
-    message: "URL รูปต้องเป็น https จากโดเมนที่อนุญาต (แก้ได้ที่ src/lib/image-hosts.ts) หรือ path ที่ขึ้นต้นด้วย /",
+    message: "รูปต้องเป็นไฟล์ที่อัปโหลดผ่านระบบ หรือ URL https จากโดเมนที่อนุญาต (src/lib/image-hosts.ts)",
   });
 
 export const optionalHttpUrl = z

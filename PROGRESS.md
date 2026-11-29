@@ -2,7 +2,7 @@
 
 > อัปเดตไฟล์นี้ทุกครั้งที่จบ task/Phase — ติ๊ก `[x]` เฉพาะสิ่งที่ตรวจสอบแล้วจริง (ดูกฎใน `CLAUDE.md`)
 
-**Phase ปัจจุบัน:** Phase 1–4 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ (ดูรายการ [ ] ด้านล่าง)
+**Phase ปัจจุบัน:** Phase 1–6 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ (ดูรายการ [ ] ด้านล่าง)
 
 ---
 
@@ -61,7 +61,7 @@
 ## Phase 4: Admin CMS & Click Tracking ✅
 
 **Auth & Security**
-- [x] Session cookie แบบ JWT HS256 (`jose`) — `src/lib/session.ts`, `src/lib/auth.ts`; รหัสผ่านจาก `ADMIN_PASSWORD` เทียบแบบ constant-time; rate limit 5 ครั้ง/15 นาที
+- [x] Session cookie แบบ JWT HS256 (`jose`) + รหัสผ่านเดียวจาก `ADMIN_PASSWORD` — *แทนที่ด้วยระบบผู้ใช้หลายคนใน Phase 5*
 - [x] `/admin/login` + `loginAction` / `logoutAction` (กัน open redirect ใน `next`)
 - [x] ป้องกัน 3 ชั้น: `proxy.ts` (ตรวจลายเซ็น JWT) → `(protected)/layout.tsx` (`requireAdmin()`) → ทุก Server Action (`requireAdmin()`)
 - [x] ทดสอบแล้ว: ไม่มี cookie / cookie ปลอม → 307 ไป login; รหัสผิด → แจ้งเตือน; รหัสถูก → cookie HttpOnly+Secure+SameSite=lax; เรียก action ตรงโดยไม่มี session → ถูกปฏิเสธ; logout ล้าง cookie
@@ -99,15 +99,85 @@
 - [ ] ทดสอบ editor ในเบราว์เซอร์จริง (พิมพ์, toolbar, modal แทรกสินค้า, ลากการ์ด) — ยังไม่ได้ทำ: ทดสอบได้เฉพาะ server/HTTP ในรอบนี้
 - [ ] ตรวจ Lighthouse SEO ≥ 95 และ Core Web Vitals
 
-### วิธีเข้าใช้งาน /admin
+## Phase 5: Multi-User (RBAC), Media Upload & Mobile CMS ✅
 
-1. ตั้ง `ADMIN_PASSWORD` (≥ 12 ตัว) และ `SESSION_SECRET` (≥ 32 ตัว, `openssl rand -base64 48`) ใน `.env`
-2. `npm run dev` → เปิด http://localhost:3000/admin → ระบบพาไป `/admin/login`
-3. ใส่รหัสผ่าน → เข้าสู่ `/admin/dashboard` (session อยู่ได้ 7 วัน; เปลี่ยน `SESSION_SECRET` = ออกจากระบบทุก session)
+**ผู้ใช้หลายคน & RBAC**
+- [x] Schema: ตาราง `User` + enum `Role` (ADMIN/EDITOR/WRITER) + `authorId`/`updatedById` ใน `Article` และ `Product` — migration `add_user_rbac`
+- [x] Seed บัญชี ADMIN ตั้งต้นจาก `ADMIN_EMAIL`/`ADMIN_PASSWORD` (ไม่เขียนทับรหัสผ่านเมื่อรันซ้ำ)
+- [x] Login ด้วยอีเมล + รหัสผ่าน (scrypt), session เป็น JWE (A256GCM) เก็บ `userId` + `role`; rate limit ตาม IP และอีเมล; เวลาตอบสนองเท่ากันแม้ไม่พบอีเมล
+- [x] `requireRole(CAN.xxx)` แทน `requireAdmin()` ทุก page + Server Action; ตารางสิทธิ์ใน `src/lib/permissions.ts`
+- [x] WRITER: ฉบับร่างของตัวเองเท่านั้น (บังคับฝั่ง server), เพิ่มสินค้าได้, เผยแพร่/ลบไม่ได้; EDITOR: เผยแพร่ + จัดการสินค้า/แบรนด์/คูปอง; ADMIN: + `/admin/users`
+- [x] `/admin/users` (สร้าง, เปลี่ยน role, ระงับ, ตั้งรหัสใหม่) + `/admin/account` (เปลี่ยนรหัสผ่านตัวเอง) — กันลดสิทธิ์/ระงับตัวเอง และต้องเหลือ ADMIN ≥ 1
+- [x] ระงับบัญชี/เปลี่ยน role มีผลทันที (`getCurrentUser()` อ่านจาก DB ทุก request)
+- [x] Audit trail แสดงในรายการบทความ/สินค้า และหน้าแก้ไขบทความ
+
+**อัปโหลดรูป**
+- [x] `sharp` 0.35: หมุนตาม EXIF → ย่อตาม purpose → WebP q82 → ตัด EXIF/GPS; จำกัด 5MB; ตรวจ magic bytes (ไม่รับ SVG); กัน decompression bomb
+- [x] `POST /api/admin/upload` (session + สิทธิ์ + ตรวจ Origin) → `StorageDriver` (local เป็นค่าเริ่มต้น / โครง S3-R2 พร้อมขั้นตอนเปิดใช้)
+- [x] ไฟล์ local เก็บที่ `UPLOAD_DIR` (`./uploads`) และเสิร์ฟผ่าน `/uploads/[...path]` (key ต้องตรง pattern uuid — กัน path traversal)
+- [x] `ImageUploader` (ลากวาง/แตะเลือก/progress/พรีวิว/ใช้ URL แทน) ในรูปปกบทความ, สินค้า, โลโก้+แบนเนอร์แบรนด์ และปุ่ม "อัปโหลดรูปภาพ" ใน toolbar ของ Tiptap
+- [x] `image-hosts.ts`: path ภายในอนุญาตเฉพาะ `/uploads/YYYY/MM/<uuid>.webp` และ `/images/...`
+
+**Staff UX**
+- [x] Auto-save ฉบับร่างทุก 30 วินาทีเมื่อมีการแก้ไข + สถานะ "กำลังบันทึก…" / "บันทึกล่าสุดเมื่อ HH:mm น." + เตือนก่อนปิดแท็บ (บทความที่เผยแพร่อยู่ไม่ auto-save)
+- [x] Sidebar เป็น slide-over drawer บนมือถือ (☰, Esc, แตะฉากหลังปิด)
+- [x] รายการ articles / products / coupons / users เป็นการ์ดบนมือถือ, ปุ่มสูง 44px
+- [x] Toolbar ของ editor เลื่อนแนวนอนบนมือถือ, ปุ่มใหญ่ขึ้น
+
+**Verification**
+- [x] `npx tsc --noEmit`, `npm run lint`, `npm run build` ผ่าน (ไม่มี warning)
+- [x] ทดสอบผ่าน HTTP จริงกับ `next start`: login ถูก/ผิด, ตารางสิทธิ์ 11 หน้า × 3 role, action ที่ WRITER/EDITOR ไม่มีสิทธิ์ถูกปฏิเสธ, WRITER ส่ง published=true แล้วถูกบันทึกเป็นร่าง, audit trail, กันลดสิทธิ์ตัวเอง, ระงับบัญชีแล้วหน้า/action/upload/login ถูกปฏิเสธทันที
+- [x] ทดสอบ upload: ไม่มี session → 401, JPEG 3000×2000 → WebP 1920×1280 ไม่มี EXIF, ไฟล์ปลอม → 415, 6MB → 413, `/uploads/..` → 404, next/image ย่อรูปจาก `/uploads` ได้
+- [ ] ทดสอบในเบราว์เซอร์จริง: Tiptap + อัปโหลดในเครื่องมือ, auto-save, drawer, การ์ดบนมือถือ (รอบนี้ทดสอบได้เฉพาะฝั่ง server/HTTP)
+
+### วิธีเข้าใช้งาน /admin (บัญชี Admin ตั้งต้น)
+
+1. ใน `.env` ตั้ง `ADMIN_EMAIL`, `ADMIN_PASSWORD` (≥ 10 ตัว) และ `SESSION_SECRET` (≥ 32 ตัว, `openssl rand -base64 48`)
+2. `npx prisma migrate dev` แล้ว `npx prisma db seed` → สร้างบัญชี ADMIN
+3. `npm run dev` → http://localhost:3000/admin → login ด้วย `ADMIN_EMAIL` + `ADMIN_PASSWORD`
+4. เปลี่ยนรหัสผ่านที่ `/admin/account` และเพิ่มทีมงานที่ `/admin/users`
+5. ลืมรหัสผ่าน admin: `SEED_RESET_ADMIN_PASSWORD=true npx prisma db seed` (ใช้ค่า `ADMIN_PASSWORD` ปัจจุบัน)
+
+## Phase 6: Marketplace Catalog, Instant Search & Mobile-First Storefront ✅
+
+**Multi-offer (เปรียบเทียบราคาข้ามแพลตฟอร์ม)**
+- [x] ตาราง `ProductOffer` (platform, storeName, price, originalPrice, affiliateUrl, isActive, isBestPrice) + `ClickLog.offerId` — migration `add_product_offers`
+- [x] Data migration ใน SQL ของ migration: ราคา/ลิงก์เดิมของทุกสินค้า → offer ตั้งต้น (ตรวจแล้ว 5/5)
+- [x] คงฟิลด์ `Product.price/originalPrice/affiliateUrl/platform` ไว้เป็น "ค่าสรุปจากร้านที่ถูกที่สุด" (`recomputeProductSummary()`) — catalog เรียง/กรองราคาด้วย index ได้
+- [x] `/go/[productId]?offer=` → ร้านที่เลือก (ต้องเป็น offer ของสินค้านี้และเปิดอยู่) ไม่งั้นร้านที่ถูกที่สุด; บันทึก `offerId` ใน ClickLog
+- [x] ฟอร์มสินค้า: เพิ่ม/ลบ/แก้หลายร้าน, ป้าย "ถูกที่สุด", error รายแถว (`offers.0.price`); บันทึกแบบ diff (id ของ offer คงที่)
+- [x] หน้าบ้าน: `OfferList` เปรียบเทียบราคาในการ์ดสินค้าของบทความ, JSON-LD `AggregateOffer`
+
+**Catalog `/shopping/products`**
+- [x] กรอง category / brand / platform / minPrice–maxPrice + เรียง แนะนำ / ราคาต่ำ-สูง / สูง-ต่ำ / ยอดนิยม (server-side, ค่าผิดถูกตัดทิ้ง)
+- [x] `ProductCatalogCard` (รูป, ป้ายส่วนลด, ราคาเริ่มต้น, แพลตฟอร์มที่มีขาย, ปุ่มไปร้านที่ถูกที่สุด) — ใช้ในหน้าแบรนด์และหน้าค้นหาด้วย
+- [x] หน้าที่มีตัวกรอง = noindex (faceted navigation), เมนู "รวมสินค้า" ใน Navbar/Footer/แถบล่าง, เพิ่มใน sitemap
+
+**Instant Search**
+- [x] `GET /api/search?q=` (อย่างละ 5, ILIKE ใน ชื่อ/แบรนด์/รายละเอียด/SKU และ ชื่อ/คำโปรย/แท็ก, cache 60s)
+- [x] `InstantSearch` บน Navbar (md+) — debounce 300ms, ยกเลิก request เก่า, แยก "สินค้าที่เกี่ยวข้อง" (รูป+ราคา) / "บทความรีวิว", คีย์บอร์ด + ARIA combobox
+- [x] หน้า `/shopping/search?q=` (noindex, ฟอร์มใช้ได้แม้ไม่มี JS)
+
+**Mobile-first**
+- [x] `MobileBottomNav` 5 ปุ่ม (หน้าแรก, รวมสินค้า, ค้นหา → `SearchDialog` เต็มจอ, คูปอง, แบรนด์ดัง) + safe-area (`viewportFit: "cover"`)
+- [x] `StickyBuyBar` ในหน้าบทความที่มีสินค้า: สินค้าอันดับ 1, ราคาเริ่มต้น, ปุ่ม "เช็กราคา / สั่งซื้อ", ลิงก์ "ดูทั้งหมด N ชิ้น"
+- [x] Snap scroll: แถบ 12 หมวด, เมนูหลักมือถือ, Brand Mall, การเรียงใน catalog
+
+**Demo data & Verification**
+- [x] `demo-data.ts`: 5 สินค้า / 11 offers (เช่น กันแดด: Shopee, Lazada, TikTok) — seed รันซ้ำได้
+- [x] `npx tsc --noEmit`, `npm run lint`, `npm run build` ผ่าน (ไม่มี warning)
+- [x] ทดสอบผ่าน HTTP จริง: catalog 8 กรณี (ตัวกรอง/เรียง/ค่าผิด/404/noindex/canonical), `/go?offer=` 5 กรณี + ClickLog.offerId, `/api/search` (รวมคำไทย "กันแดด"), `/shopping/search`, validation ของ offer, update แบบ diff (คง id / ลบ / เพิ่ม / คำนวณราคาเริ่มต้นใหม่), offer id ของสินค้าอื่นถูกส่งมาตอนสร้าง → ไม่ถูกแย่ง
+- [ ] ทดสอบในเบราว์เซอร์จริง: InstantSearch (คีย์บอร์ด/คลิกนอก), SearchDialog, แถบล่างบน iPhone (safe area), StickyBuyBar, ฟอร์มหลายร้าน
 
 ---
 
 ## Known Issues
+
+- ค้นหาใช้ `ILIKE '%q%'` (ไม่ใช้ index) — พอสำหรับหลักพัน–หมื่นรายการ; ถ้าข้อมูลโตให้เพิ่ม `pg_trgm` GIN index หรือ full-text search และยังไม่ตัดคำภาษาไทย (ค้นได้เฉพาะคำที่ตรงกันต่อเนื่อง)
+- ยังไม่มีหน้ารายละเอียดสินค้า (`/shopping/products/[id]`) — คำแนะนำสินค้าใน InstantSearch พาไปหน้าผลค้นหาที่การ์ดนั้น
+- ช่วงราคาในตัวกรองเทียบกับ "ราคาเริ่มต้น" (ร้านที่ถูกที่สุด) แม้จะกรองแพลตฟอร์มอื่นอยู่
+- `Product.platform` เป็นค่าสรุปที่เปลี่ยนตามร้านที่ถูกที่สุด → unique `[platform, sku]` เดิมอาจชนได้ในกรณีหายาก (ข้อความแจ้งเตือนมีอยู่แล้ว) — ถ้าเกิดบ่อยควรย้าย unique ไปที่ `sku` อย่างเดียว
+- หน้า catalog / ค้นหา เป็น dynamic (query DB ทุก request) เหมือนหน้า listing อื่น
 
 - `npm audit` รายงาน high 3 รายการจาก `effect` (dependency ของ Prisma CLI ใช้เฉพาะตอน dev) — วิธีแก้ที่ npm เสนอคือ downgrade เป็น Prisma 6 จึงไม่ทำ; รอ Prisma ออก patch
 - เลือก `typescript ~6.0` (ไม่ใช่ 7) เพราะ `typescript-eslint` รองรับ `<6.1`; เลือก `eslint 9` เพราะ `eslint-plugin-react` ยังไม่รองรับ ESLint 10
@@ -115,13 +185,21 @@
 - หน้า listing (`all-latest`, `reviews`, `promotion`, หมวดหมู่, แท็ก) เป็น dynamic เพราะอ่าน `?page=` — query DB ทุก request; ถ้า traffic สูงให้พิจารณา `cacheComponents` / `"use cache"` หรือเปลี่ยนเป็น `/page/[n]`
 - ไม่มี `loading.tsx` ใต้ `/shopping` โดยตั้งใจ — ทำให้ `notFound()` ตอบ 200 (soft-404) แม้กับ Googlebot (ทดสอบแล้ว)
 - Rate limit การ login เก็บใน memory ของ process — รีสตาร์ตแล้วรีเซ็ต และไม่แชร์ข้ามหลาย instance (ถ้า scale ออกให้ย้ายไป DB/Redis)
-- ระบบแอดมินเป็นรหัสผ่านเดียว (ไม่มี user/role/audit log) — พอสำหรับทีมเล็ก; ถ้ามีหลายคนควรเพิ่มตาราง `AdminUser`
 - `npm run start` (production) ตั้ง cookie แบบ `Secure` — ใช้กับ http://localhost ได้ใน Chrome/Firefox แต่ Safari อาจไม่ส่ง cookie; ใช้ `npm run dev` หรือ https
 - การแก้สินค้า/แบรนด์จะ revalidate หน้าบทความ/หน้าแบรนด์ "ทั้งหมด" (pattern path) — ถูกต้องแต่ทำให้ cache หลุดทั้งชุด; ถ้าบทความเยอะมากค่อยทำแบบเจาะจง
-- อัปโหลดรูปยังไม่มี — ใส่ได้เฉพาะ URL (โดเมนใน `image-hosts.ts`) หรือไฟล์ใน `public/`
+- รูปที่อัปโหลด (`STORAGE_DRIVER=local`) อยู่ใน `UPLOAD_DIR` บนเครื่อง server — ต้อง backup เอง และใช้ไม่ได้กับ hosting ที่ลบ disk ทุก deploy (เช่น serverless) → เปิดใช้ R2/S3 ตาม `src/lib/media/s3-storage.ts` (ต้อง `npm install @aws-sdk/client-s3`)
+- ยังไม่มีตาราง Media: ไฟล์รูปเก่าไม่ถูกลบเมื่อเปลี่ยนรูปหรือลบบทความ
+- ไม่ได้ใช้ `public/uploads/` ตามที่ระบุไว้ เพราะ `next start` ไม่เสิร์ฟไฟล์ที่เพิ่มใน `public/` หลัง build — ใช้ `./uploads` + route `/uploads/[...path]` แทน (URL ยังเป็น `/uploads/...`)
+- `beforeunload` เตือนเฉพาะการปิดแท็บ/รีเฟรช — การคลิกลิงก์ภายใน (Next `<Link>`) ในหน้าแก้ไขบทความจะไม่เตือน
+- Auto-save ข้ามบทความที่เผยแพร่อยู่โดยตั้งใจ (กันเนื้อหาที่แก้ไม่เสร็จขึ้นหน้าเว็บ)
+- ระบบผู้ใช้ไม่มี "ลืมรหัสผ่าน" ทางอีเมล — ADMIN ตั้งรหัสใหม่ให้ที่ `/admin/users`
 - ID ของ Article/Product อาจกระโดด (เช่น 1000002 → 1000004) เมื่อ transaction ถูก rollback — เป็นพฤติกรรมปกติของ PostgreSQL sequence
 
 ## Changelog
+
+- **2026-11-29** — Phase 6 เสร็จ: ProductOffer + เปรียบเทียบราคาหลายร้าน (data migration, /go?offer=, ฟอร์มหลายร้าน, AggregateOffer), catalog `/shopping/products`, InstantSearch + `/api/search` + หน้าค้นหา, MobileBottomNav, StickyBuyBar, snap scroll; tsc/lint/build ผ่าน; ทดสอบผ่าน HTTP
+
+- **2026-11-28** — Phase 5 เสร็จ: ผู้ใช้หลายคน + RBAC (ADMIN/EDITOR/WRITER) + audit trail, session JWE, อัปโหลดรูป (sharp → WebP, local/S3 driver), ImageUploader, auto-save ฉบับร่าง, admin UI บนมือถือ; tsc/lint/build ผ่าน; ทดสอบ RBAC/upload ผ่าน HTTP
 
 - **2026-11-28** — Phase 4 เสร็จ: auth (jose) + ป้องกัน 3 ชั้น, zod + Server Actions CRUD ครบทุกโมเดล, Tiptap editor + การ์ดสินค้า, หน้า CMS ทั้งหมด, dashboard, OG ภาษาไทย; tsc/lint/build ผ่าน; ทดสอบ auth/actions/revalidate ผ่าน HTTP
 

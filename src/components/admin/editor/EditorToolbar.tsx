@@ -6,6 +6,8 @@ import {
   Heading2,
   Heading3,
   ImagePlus,
+  ImageUp,
+  Loader2,
   Italic,
   Link2,
   List,
@@ -17,7 +19,8 @@ import {
   Strikethrough,
   Undo2,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useRef, useState } from "react";
+import { ACCEPTED_IMAGE_TYPES, uploadImage } from "@/components/admin/upload-client";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +42,7 @@ function ToolbarButton({ label, icon: Icon, onClick, active, disabled }: Toolbar
       aria-pressed={active}
       title={label}
       className={cn(
-        "flex size-8 items-center justify-center rounded-md transition-colors disabled:opacity-40",
+        "flex size-10 items-center justify-center rounded-md transition-colors disabled:opacity-40 md:size-8",
         active ? "bg-primary/10 text-primary" : "hover:bg-muted",
       )}
     >
@@ -65,6 +68,8 @@ function isSafeLink(value: string): boolean {
 }
 
 export function EditorToolbar({ editor, onInsertProduct }: { editor: Editor | null; onInsertProduct: () => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -102,8 +107,24 @@ export function EditorToolbar({ editor, onInsertProduct }: { editor: Editor | nu
     chain().extendMarkRange("link").setLink({ href }).run();
   }
 
-  function insertImage(): void {
-    const src = window.prompt("URL รูปภาพ (https จากโดเมนที่อนุญาต หรือ path /...)")?.trim();
+  /** อัปโหลดไฟล์ → แปลงเป็น WebP ที่ server → แทรกรูปตรงตำแหน่ง cursor */
+  async function uploadAndInsert(file: File | undefined): Promise<void> {
+    if (!file || !editor) return;
+    setUploadProgress(0);
+    try {
+      const { url } = await uploadImage(file, "content", setUploadProgress);
+      const alt = window.prompt("คำอธิบายรูป (alt) สำหรับ SEO และผู้พิการทางสายตา")?.trim() ?? "";
+      editor.chain().focus().setImage({ src: url, alt }).run();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "อัปโหลดไม่สำเร็จ");
+    } finally {
+      setUploadProgress(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  function insertImageUrl(): void {
+    const src = window.prompt("URL รูปภาพ (https จากโดเมนที่อนุญาต)")?.trim();
     if (!src) return;
     if (!isAllowedImageUrl(src)) {
       window.alert("โดเมนรูปนี้ยังไม่ได้รับอนุญาต — เพิ่มได้ที่ src/lib/image-hosts.ts");
@@ -117,7 +138,8 @@ export function EditorToolbar({ editor, onInsertProduct }: { editor: Editor | nu
     <div
       role="toolbar"
       aria-label="เครื่องมือจัดรูปแบบ"
-      className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-border bg-background/95 p-1.5 backdrop-blur"
+      // มือถือ: แถวเดียวเลื่อนแนวนอน / จอใหญ่: ตัดบรรทัด
+      className="no-scrollbar sticky top-0 z-10 flex items-center gap-1 overflow-x-auto overscroll-x-contain border-b border-border bg-background/95 p-1.5 backdrop-blur md:flex-wrap md:overflow-visible [&>*]:shrink-0"
     >
       <Group>
         <ToolbarButton label="หัวข้อ H2" icon={Heading2} active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()} />
@@ -139,7 +161,22 @@ export function EditorToolbar({ editor, onInsertProduct }: { editor: Editor | nu
       </Group>
       <Divider />
       <Group>
-        <ToolbarButton label="แทรกรูปภาพ" icon={ImagePlus} onClick={insertImage} />
+        <ToolbarButton
+          label={uploadProgress !== null ? `กำลังอัปโหลด ${uploadProgress}%` : "อัปโหลดรูปภาพ"}
+          icon={uploadProgress !== null ? Loader2 : ImageUp}
+          onClick={() => fileRef.current?.click()}
+          disabled={uploadProgress !== null}
+        />
+        <ToolbarButton label="แทรกรูปจาก URL" icon={ImagePlus} onClick={insertImageUrl} />
+        <input
+          ref={fileRef}
+          type="file"
+          accept={ACCEPTED_IMAGE_TYPES}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => void uploadAndInsert(e.target.files?.[0])}
+        />
       </Group>
       <Divider />
       <Group>
@@ -150,7 +187,7 @@ export function EditorToolbar({ editor, onInsertProduct }: { editor: Editor | nu
       <button
         type="button"
         onClick={onInsertProduct}
-        className="ml-auto flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+        className="ml-auto flex h-10 items-center gap-1.5 whitespace-nowrap md:h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
       >
         <PackagePlus className="size-4" aria-hidden />
         แทรกการ์ดสินค้า Affiliate

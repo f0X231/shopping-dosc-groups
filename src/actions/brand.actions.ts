@@ -1,7 +1,8 @@
 "use server";
 
 import { handleActionError, ok, parseId, validationError } from "@/lib/action-utils";
-import { requireAdmin } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
+import { CAN } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidateBrands } from "@/lib/revalidate";
 import { brandSchema } from "@/lib/validations/brand";
@@ -10,7 +11,7 @@ import type { ActionResult } from "@/types/action-result";
 const UNIQUE_MESSAGE = "slug นี้ถูกใช้โดยแบรนด์อื่นแล้ว";
 
 export async function createBrand(input: unknown): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
+  await requireRole(CAN.manageBrands);
   const parsed = brandSchema.safeParse(input);
   if (!parsed.success) return validationError(parsed.error);
 
@@ -24,7 +25,7 @@ export async function createBrand(input: unknown): Promise<ActionResult<{ id: nu
 }
 
 export async function updateBrand(id: number, input: unknown): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
+  await requireRole(CAN.manageBrands);
   const brandId = parseId(id);
   if (brandId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   const parsed = brandSchema.safeParse(input);
@@ -41,7 +42,7 @@ export async function updateBrand(id: number, input: unknown): Promise<ActionRes
 
 /** สินค้า/บทความ/คูปองของแบรนด์จะถูกตั้ง brandId = null (SetNull) ไม่ถูกลบ */
 export async function deleteBrand(id: number): Promise<ActionResult<null>> {
-  await requireAdmin();
+  await requireRole(CAN.manageBrands);
   const brandId = parseId(id);
   if (brandId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   try {

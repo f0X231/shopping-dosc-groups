@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { type ProductCardData, productCardSelect, toProductCard } from "@/lib/queries/products";
+import { type ProductCardData, productCardSelect, sellableProductWhere, toProductCard } from "@/lib/queries/products";
 
 export const brandCardSelect = {
   id: true,
@@ -55,7 +55,7 @@ export const getBrandBySlug = cache(async (slug: string): Promise<BrandDetail | 
       websiteUrl: true,
       updatedAt: true,
       products: {
-        where: { isActive: true },
+        where: sellableProductWhere,
         select: productCardSelect,
         orderBy: [{ clickCount: "desc" }, { id: "desc" }],
         take: 24,

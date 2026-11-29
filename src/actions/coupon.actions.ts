@@ -2,7 +2,8 @@
 
 import type { z } from "zod";
 import { handleActionError, ok, parseId, validationError } from "@/lib/action-utils";
-import { requireAdmin } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
+import { CAN } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidateCoupons } from "@/lib/revalidate";
 import { couponSchema } from "@/lib/validations/coupon";
@@ -23,7 +24,7 @@ function couponFields(data: z.output<typeof couponSchema>) {
 }
 
 export async function createCoupon(input: unknown): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
+  await requireRole(CAN.manageCoupons);
   const parsed = couponSchema.safeParse(input);
   if (!parsed.success) return validationError(parsed.error);
 
@@ -37,7 +38,7 @@ export async function createCoupon(input: unknown): Promise<ActionResult<{ id: n
 }
 
 export async function updateCoupon(id: number, input: unknown): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
+  await requireRole(CAN.manageCoupons);
   const couponId = parseId(id);
   if (couponId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   const parsed = couponSchema.safeParse(input);
@@ -53,7 +54,7 @@ export async function updateCoupon(id: number, input: unknown): Promise<ActionRe
 }
 
 export async function deleteCoupon(id: number): Promise<ActionResult<null>> {
-  await requireAdmin();
+  await requireRole(CAN.manageCoupons);
   const couponId = parseId(id);
   if (couponId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   try {
@@ -66,7 +67,7 @@ export async function deleteCoupon(id: number): Promise<ActionResult<null>> {
 }
 
 export async function toggleCouponActive(id: number): Promise<ActionResult<{ isActive: boolean }>> {
-  await requireAdmin();
+  await requireRole(CAN.manageCoupons);
   const couponId = parseId(id);
   if (couponId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   try {

@@ -1,6 +1,6 @@
 ---
 name: seo-storefront
-description: กฎการสร้างหน้าบ้าน /shopping/** ของ shopping-dosc-groups ให้ได้ SEO สูงสุด — generateMetadata, canonical, JSON-LD (Article, Product, Review, ItemList, BreadcrumbList), sitemap.ts/robots.ts, URL ภาษาไทย, caching/ISR และ next/image. ใช้เมื่อสร้างหรือแก้ไฟล์ใน src/app/(public)/, src/components/(layout|home|article|product|brand|coupon|seo)/ หรือ src/lib/seo.ts.
+description: กฎการสร้างหน้าบ้าน /shopping/** ของ shopping-dosc-groups ให้ได้ SEO สูงสุด — catalog สินค้า + เปรียบเทียบราคาหลายร้าน, ค้นหา (InstantSearch, /api/search), UI มือถือ (bottom nav, sticky buy bar), generateMetadata, canonical, JSON-LD (Article, Product, Review, ItemList, BreadcrumbList), sitemap.ts/robots.ts, URL ภาษาไทย, caching/ISR และ next/image. ใช้เมื่อสร้างหรือแก้ไฟล์ใน src/app/(public)/, src/components/(layout|home|article|product|brand|coupon|seo)/ src/components/(search|product)/, src/lib/queries/(products|search).ts หรือ src/lib/seo.ts.
 ---
 
 # SEO Storefront (`/shopping/**`)
@@ -23,6 +23,8 @@ description: กฎการสร้างหน้าบ้าน /shopping/**
 | `/shopping/[category]/[id]` | บทความ + ArticleProduct เรียงตาม `sortOrder` | `revalidate = 3600` + `revalidatePath` ตอนแก้ใน CMS |
 | `/shopping/mall/[brand]` | brand + products + articles | `revalidate = 3600` |
 | `/shopping/tags/[tag]` | `decodeURIComponent(tag)` แล้วหา `Tag.slug` | `revalidate = 3600` |
+| `/shopping/products` | Catalog: กรอง `category`/`brand`/`platform`/`minPrice`/`maxPrice`, เรียง `sort` (recommended, price_asc, price_desc, popular) + `?page=` | dynamic (อ่าน searchParams) |
+| `/shopping/search?q=` | ผลค้นหาสินค้า + บทความ (อย่างละ 24) | dynamic, **noindex** เสมอ |
 
 ### หน้าบทความ `/shopping/[category]/[id]`
 
@@ -35,6 +37,34 @@ type Props = { params: Promise<{ category: string; id: string }> };
 - ถ้า `params.category !== article.category.slug` ให้ `permanentRedirect(articlePath(article.category.slug, article.id))` เพื่อไม่ให้เกิด duplicate content
 - นับยอดวิวด้วย `<ViewTracker>` (client) → `POST /api/views/[id]` — หน้าบทความเป็น ISR จึงนับใน server render หรือ `after()` ไม่ได้ (จะนับเฉพาะตอน revalidate)
 - ใช้ `React.cache()` ห่อ query บทความ เพื่อให้ `generateMetadata` กับ page ใช้ผลลัพธ์เดียวกัน
+
+## Catalog & Multi-offer
+
+- สินค้า 1 ชิ้นมีหลายร้าน (`ProductOffer`) — `ProductCardData.offers` เรียงถูก → แพง, `price` = ราคาเริ่มต้น (offer แรก)
+- แสดงสินค้าเฉพาะที่ `sellableProductWhere` (สินค้าเปิด + มี offer ที่เปิดอย่างน้อย 1 ร้าน)
+- การ์ด: `ProductCatalogCard` (catalog/ค้นหา/แบรนด์), `ProductCard` (ในบทความ — มี `OfferList` เปรียบเทียบเมื่อ > 1 ร้าน)
+- ลิงก์ไปร้าน: `goPath(productId, articleId?, offerId?)` — ไม่ระบุ offer = ร้านที่ถูกที่สุด ณ ตอนคลิก
+- query string ของ catalog ต้องผ่าน `parseFilters()` (whitelist ค่า, ค่าผิดถูกตัดทิ้ง ไม่ error); ช่วงราคาเทียบ "ราคาเริ่มต้น" (`products.price` + index)
+- **Faceted navigation**: หน้าที่มีตัวกรองหรือการเรียง → `noIndex: true` (ตามลิงก์ได้); เฉพาะ `/shopping/products` และ `?page=N` ที่ไม่มีตัวกรองเท่านั้นที่ index
+- ฟอร์มตัวกรองเป็น GET `<form>` ธรรมดา และการเรียงเป็นลิงก์ — ใช้ได้โดยไม่ต้องมี JS; มือถือพับไว้ใน `<details>`
+- `pagePath()` รองรับ basePath ที่มี query string อยู่แล้ว (`&page=`)
+
+## Search
+
+- `src/lib/queries/search.ts` ใช้ร่วมกันระหว่าง `GET /api/search` (อย่างละ 5) และหน้า `/shopping/search` (อย่างละ 24)
+- ค้นด้วย Prisma `contains` + `mode: "insensitive"` (ILIKE) ใน ชื่อ/แบรนด์/**รายละเอียด**/SKU ของสินค้า และ ชื่อ/คำโปรย/แท็ก ของบทความ — คำค้นภาษาไทยมักอยู่ในรายละเอียด
+- `normalizeSearchQuery()`: NFC + ยุบช่องว่าง + 2–100 ตัวอักษร
+- `/api/search` ตอบ `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`
+- `InstantSearch` (client): debounce 300ms + `AbortController`, ARIA combobox (ลูกศร/Enter/Esc), Enter โดยไม่เลือก = หน้าผลค้นหาเต็ม; ฟอร์มมี `action="/shopping/search"` จึงใช้ได้แม้ JS ยังโหลดไม่เสร็จ
+- ยังไม่มีหน้ารายละเอียดสินค้า — คำแนะนำสินค้าลิงก์ไป `/shopping/search?q=…#product-<id>`
+
+## Mobile-first
+
+- `MobileBottomNav` (`md:hidden`, สูง 3.5rem + `env(safe-area-inset-bottom)`) — root layout ต้องมี `viewportFit: "cover"`; `(public)/layout.tsx` เว้น padding ด้านล่างเท่ากัน
+- ปุ่มค้นหาในแถบล่างเปิด `SearchDialog` (native `<dialog>` เต็มจอ)
+- `StickyBuyBar` ในหน้าบทความที่มีสินค้า: อยู่เหนือแถบล่าง (`bottom-[calc(3.5rem+env(safe-area-inset-bottom))]`) → หน้าบทความต้องเพิ่ม `pb-24` บนจอ < md
+- แถบที่ปัดแนวนอน (หมวดหมู่, เมนูหลักมือถือ, แบรนด์, การเรียงใน catalog): `overflow-x-auto snap-x snap-mandatory overscroll-x-contain` + ลูก `snap-start`
+- ปุ่มแตะบนมือถือสูง ≥ 44px (`min-h-11`)
 
 ## Status code และ soft-404
 
@@ -64,6 +94,9 @@ render ด้วย `<JsonLd data={...} />` (`src/components/seo/JsonLd.tsx`) �
 | บทความที่มีสินค้า (ทุก type) | `Article` + `ItemList` ของ `Product` เรียงตาม `sortOrder` |
 | บทความ `REVIEW` ที่มีคะแนนจริง (อนาคต) | `Review` + `reviewRating` + `itemReviewed: Product` — **ยังไม่ใช้** เพราะ schema ยังไม่มีฟิลด์คะแนน และ Google กำหนดให้ Review ต้องมี `reviewRating` |
 | หน้าแบรนด์ | `Brand` / `Organization` + `ItemList` |
+| `/shopping/products` | `ItemList` ของ `Product` |
+
+สินค้าที่มีหลายร้าน → `offers` เป็น `AggregateOffer` (`lowPrice`, `highPrice`, `offerCount`) อัตโนมัติใน `productJsonLd()`; ร้านเดียว → `Offer`
 
 กฎของ Product/Review (ป้องกัน Google manual action):
 - `offers` ต้องมี `price`, `priceCurrency: "THB"`, `availability`, `url` (ใช้ URL ของหน้าเรา ไม่ใช่ลิงก์ affiliate)
@@ -96,7 +129,7 @@ render ด้วย `<JsonLd data={...} />` (`src/components/seo/JsonLd.tsx`) �
 ## ลิงก์ Affiliate บนหน้าบ้าน
 
 ```tsx
-<a href={goPath(product.id, article.id)} rel="sponsored nofollow noopener" target="_blank">
+<a href={goPath(product.id, article.id, offer.id)} rel="sponsored nofollow noopener" target="_blank">
 ```
 
 - ใช้ `<AffiliateButton>` เท่านั้น และห้ามลิงก์ไป `affiliateUrl` ตรง ๆ

@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink } from "lucide-react";
-import { createArticle, type ProductPickerItem, updateArticle } from "@/actions/article.actions";
+import { CheckCircle2, CircleAlert, CloudUpload, ExternalLink, Info } from "lucide-react";
+import { createArticle, type ProductPickerItem, type SaveArticleResult, updateArticle } from "@/actions/article.actions";
 import { BlockEditor } from "@/components/admin/editor/BlockEditor";
 import { CheckboxField, Field, FormError } from "@/components/admin/form-fields";
 import { TagInput } from "@/components/admin/TagInput";
+import { ImageUploader } from "@/components/admin/ImageUploader";
 import { useActionForm } from "@/components/admin/use-action-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,12 @@ export interface ArticleFormValues {
 
 interface ArticleFormProps {
   id?: number;
+  /** role นี้เผยแพร่ได้ไหม (WRITER = false → บันทึกได้เฉพาะฉบับร่าง) */
+  canPublish: boolean;
+  /** สถานะใน DB ตอนเปิดหน้า — บทความที่เผยแพร่อยู่จะไม่ auto-save (กันแก้ครึ่งๆ กลางๆ ขึ้นหน้าเว็บ) */
+  publishedInDb?: boolean;
+  /** เวลาบันทึกล่าสุดใน DB (ISO) */
+  savedAt?: string;
   /** URL หน้าบ้าน (เฉพาะบทความที่มีอยู่แล้ว) */
   publicPath?: string;
   initial: ArticleFormValues;
@@ -49,10 +56,29 @@ interface ArticleFormProps {
 }
 
 const ARTICLE_TYPES: ArticleType[] = ["REVIEW", "PROMOTION", "GUIDE"];
+const AUTOSAVE_INTERVAL_MS = 30_000;
+const timeFormatter = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
 
-export function ArticleForm({ id, publicPath, initial, initialProducts, options }: ArticleFormProps) {
+type AutoSaveStatus = { kind: "idle" } | { kind: "saving" } | { kind: "error"; message: string };
+
+export function ArticleForm({
+  id,
+  canPublish,
+  publishedInDb = false,
+  savedAt,
+  publicPath,
+  initial,
+  initialProducts,
+  options,
+}: ArticleFormProps) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
+  const [articleId, setArticleId] = useState(id);
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initial));
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(savedAt ?? null);
+  const [autoStatus, setAutoStatus] = useState<AutoSaveStatus>({ kind: "idle" });
+  const dirty = useMemo(() => JSON.stringify(values) !== savedSnapshot, [values, savedSnapshot]);
+  const autosaveEnabled = !publishedInDb;
   const [productInfo, setProductInfo] = useState(() => new Map(initialProducts.map((p) => [p.id, p])));
   const { pending, error, fieldError, submit } = useActionForm();
   const set = <K extends keyof ArticleFormValues>(key: K, value: ArticleFormValues[K]) =>
@@ -70,26 +96,123 @@ export function ArticleForm({ id, publicPath, initial, initialProducts, options 
     });
   }
 
+  const buildPayload = useCallback(
+    (v: ArticleFormValues, overrides?: { published: boolean }) => {
+      const ids = [...collectProductIds(v.content)];
+      return {
+        ...v,
+        ...overrides,
+        publishedAt: fromBangkokInput(v.publishedAt),
+        // ส่งเฉพาะ meta ของสินค้าที่ยังอยู่ในเนื้อหา
+        productMeta: v.productMeta.filter((m) => ids.includes(m.productId)),
+      };
+    },
+    [],
+  );
+
+  const markSaved = useCallback((snapshot: string, data: SaveArticleResult) => {
+    setSavedSnapshot(snapshot);
+    setLastSavedAt(data.savedAt);
+  }, []);
+
   function handleSubmit(e: React.FormEvent): void {
     e.preventDefault();
-    const payload = {
-      ...values,
-      publishedAt: fromBangkokInput(values.publishedAt),
-      // ส่งเฉพาะ meta ของสินค้าที่ยังอยู่ในเนื้อหา
-      productMeta: values.productMeta.filter((m) => productIds.includes(m.productId)),
-    };
+    const snapshot = JSON.stringify(values);
+    const payload = buildPayload(values);
     submit(
-      () => (id ? updateArticle(id, payload) : createArticle(payload)),
+      () => (articleId ? updateArticle(articleId, payload) : createArticle(payload)),
       (data) => {
-        if (id) router.refresh();
+        markSaved(snapshot, data);
+        setAutoStatus({ kind: "idle" });
+        if (articleId) router.refresh();
         else router.push(`/admin/articles/${data.id}/edit?created=1`);
       },
     );
   }
 
+  // ---------------------------------------------------------------------------
+  //  Auto-save ฉบับร่างทุก 30 วินาที (เฉพาะเมื่อมีการแก้ไข และบทความยังไม่เผยแพร่)
+  // ---------------------------------------------------------------------------
+  const latest = useRef({ values, dirty, articleId, pending });
+  useEffect(() => {
+    latest.current = { values, dirty, articleId, pending };
+  });
+  const autosaving = useRef(false);
+
+  useEffect(() => {
+    if (!autosaveEnabled) return;
+    const timer = setInterval(async () => {
+      const { values: v, dirty: isDirty, articleId: currentId, pending: manualSaving } = latest.current;
+      if (!isDirty || manualSaving || autosaving.current) return;
+      if (!v.title.trim() || !v.categoryId) {
+        setAutoStatus({ kind: "error", message: "ใส่ชื่อบทความและหมวดหมู่ก่อน จึงจะบันทึกอัตโนมัติได้" });
+        return;
+      }
+
+      autosaving.current = true;
+      setAutoStatus({ kind: "saving" });
+      const snapshot = JSON.stringify(v);
+      // auto-save บันทึกเป็นฉบับร่างเสมอ — การเผยแพร่ต้องกดปุ่มบันทึกเอง
+      const payload = buildPayload(v, { published: false });
+      try {
+        const result = currentId ? await updateArticle(currentId, payload) : await createArticle(payload);
+        if (result.ok) {
+          markSaved(snapshot, result.data);
+          setAutoStatus({ kind: "idle" });
+          if (!currentId) {
+            setArticleId(result.data.id);
+            // เปลี่ยน URL เป็นหน้าแก้ไขโดยไม่โหลดหน้าใหม่ (Next.js sync กับ history API)
+            window.history.replaceState(null, "", `/admin/articles/${result.data.id}/edit`);
+          }
+        } else {
+          setAutoStatus({ kind: "error", message: result.error });
+        }
+      } catch {
+        setAutoStatus({ kind: "error", message: "เชื่อมต่อไม่ได้ จะลองใหม่อีกครั้ง" });
+      } finally {
+        autosaving.current = false;
+      }
+    }, AUTOSAVE_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [autosaveEnabled, buildPayload, markSaved]);
+
+  // เตือนก่อนปิดแท็บ / รีเฟรช ถ้ายังมีการแก้ไขที่ไม่ได้บันทึก
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  const saving = pending || autoStatus.kind === "saving";
+  const statusLine = saving ? (
+    <span className="flex items-center gap-1.5 text-muted-foreground">
+      <CloudUpload className="size-4 animate-pulse" aria-hidden /> กำลังบันทึก…
+    </span>
+  ) : autoStatus.kind === "error" ? (
+    <span className="flex items-center gap-1.5 text-destructive">
+      <CircleAlert className="size-4" aria-hidden /> {autoStatus.message}
+    </span>
+  ) : dirty ? (
+    <span className="flex items-center gap-1.5 text-amber-700">
+      <CircleAlert className="size-4" aria-hidden />
+      มีการแก้ไขที่ยังไม่บันทึก{autosaveEnabled ? " (บันทึกอัตโนมัติทุก 30 วินาที)" : ""}
+    </span>
+  ) : lastSavedAt ? (
+    <span className="flex items-center gap-1.5 text-emerald-700">
+      <CheckCircle2 className="size-4" aria-hidden /> บันทึกล่าสุดเมื่อ {timeFormatter.format(new Date(lastSavedAt))} น.
+    </span>
+  ) : null;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <FormError message={error} />
+      <div role="status" aria-live="polite" className="min-h-5 text-sm">
+        {statusLine}
+      </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ----- เนื้อหาหลัก ----- */}
@@ -172,26 +295,38 @@ export function ArticleForm({ id, publicPath, initial, initialProducts, options 
               <CardTitle>การเผยแพร่</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <CheckboxField
-                id="published"
-                label="เผยแพร่"
-                description="ปิดไว้ = ฉบับร่าง ผู้อ่านมองไม่เห็น"
-                checked={values.published}
-                onChange={(v) => set("published", v)}
-              />
-              <CheckboxField
-                id="isFeatured"
-                label="ฮิตติดเทรนด์"
-                description="ปักหมุดในส่วนบนของหน้าแรก"
-                checked={values.isFeatured}
-                onChange={(v) => set("isFeatured", v)}
-              />
-              <Field id="publishedAt" label="วันเวลาเผยแพร่ (เวลาไทย)" hint="เว้นว่าง = เวลาที่กดเผยแพร่ / ตั้งอนาคต = ตั้งเวลา" error={fieldError("publishedAt")}>
-                <Input id="publishedAt" type="datetime-local" value={values.publishedAt} onChange={(e) => set("publishedAt", e.target.value)} />
-              </Field>
+              {canPublish ? (
+                <>
+                  <CheckboxField
+                    id="published"
+                    label="เผยแพร่"
+                    description="ปิดไว้ = ฉบับร่าง ผู้อ่านมองไม่เห็น"
+                    checked={values.published}
+                    onChange={(v) => set("published", v)}
+                  />
+                  <CheckboxField
+                    id="isFeatured"
+                    label="ฮิตติดเทรนด์"
+                    description="ปักหมุดในส่วนบนของหน้าแรก"
+                    checked={values.isFeatured}
+                    onChange={(v) => set("isFeatured", v)}
+                  />
+                  <Field id="publishedAt" label="วันเวลาเผยแพร่ (เวลาไทย)" hint="เว้นว่าง = เวลาที่กดเผยแพร่ / ตั้งอนาคต = ตั้งเวลา" error={fieldError("publishedAt")}>
+                    <Input id="publishedAt" type="datetime-local" value={values.publishedAt} onChange={(e) => set("publishedAt", e.target.value)} />
+                  </Field>
+                </>
+              ) : (
+                <p className="flex gap-2 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+                  <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  บทความของนักเขียนจะถูกบันทึกเป็นฉบับร่างเสมอ บรรณาธิการจะตรวจและกดเผยแพร่ให้
+                </p>
+              )}
+              {publishedInDb ? (
+                <p className="text-xs text-muted-foreground">บทความนี้เผยแพร่อยู่ จึงไม่บันทึกอัตโนมัติ — กดบันทึกเพื่ออัปเดตหน้าเว็บ</p>
+              ) : null}
               <div className="flex flex-wrap gap-2 pt-2">
-                <Button type="submit" disabled={pending} className="flex-1">
-                  {pending ? "กำลังบันทึก…" : id ? "บันทึกการแก้ไข" : "สร้างบทความ"}
+                <Button type="submit" disabled={saving} className="h-11 flex-1 md:h-9">
+                  {saving ? "กำลังบันทึก…" : !canPublish ? "บันทึกฉบับร่าง" : articleId ? "บันทึกการแก้ไข" : "สร้างบทความ"}
                 </Button>
                 {publicPath ? (
                   <Link
@@ -259,8 +394,8 @@ export function ArticleForm({ id, publicPath, initial, initialProducts, options 
               <CardTitle>รูปปก</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Field id="coverImage" label="URL รูปปก" hint="https จากโดเมนที่อนุญาต หรือ path /..." error={fieldError("coverImage")}>
-                <Input id="coverImage" value={values.coverImage} onChange={(e) => set("coverImage", e.target.value)} aria-invalid={!!fieldError("coverImage")} />
+              <Field id="coverImage" label="รูปปก" hint="แนะนำแนวนอน 16:9" error={fieldError("coverImage")}>
+                <ImageUploader id="coverImage" purpose="cover" value={values.coverImage} onChange={(url) => set("coverImage", url)} invalid={!!fieldError("coverImage")} />
               </Field>
               <Field id="coverImageAlt" label="คำอธิบายรูป (alt)" error={fieldError("coverImageAlt")}>
                 <Input id="coverImageAlt" value={values.coverImageAlt} onChange={(e) => set("coverImageAlt", e.target.value)} />

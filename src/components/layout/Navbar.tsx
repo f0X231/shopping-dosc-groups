@@ -2,11 +2,12 @@ import Link from "next/link";
 import { ShoppingBag, TicketPercent } from "lucide-react";
 import { CATEGORIES } from "@/lib/constants/categories";
 import { MAIN_NAV } from "@/lib/constants/labels";
+import { InstantSearch } from "@/components/search/InstantSearch";
 import { categoryPath, siteConfig } from "@/lib/seo";
 
 /**
- * Server Component ล้วน — ไม่มี JS ฝั่ง client
- * มือถือ: เมนูหลักและหมวดหมู่เลื่อนแนวนอนได้
+ * Server Component — มีแค่ InstantSearch เป็น client island (แสดงตั้งแต่ md; มือถือใช้ปุ่มค้นหาในแถบเมนูล่าง)
+ * มือถือ: เมนูหลักและหมวดหมู่ปัดซ้าย-ขวาแบบ snap
  */
 export function Navbar() {
   return (
@@ -21,7 +22,7 @@ export function Navbar() {
           </span>
         </Link>
 
-        <nav aria-label="เมนูหลัก" className="hidden flex-1 md:block">
+        <nav aria-label="เมนูหลัก" className="hidden flex-1 xl:block">
           <ul className="flex items-center gap-1">
             {MAIN_NAV.slice(1).map((item) => (
               <li key={item.href}>
@@ -36,9 +37,13 @@ export function Navbar() {
           </ul>
         </nav>
 
+        <div className="ml-auto hidden flex-1 justify-end md:flex xl:flex-none">
+          <InstantSearch />
+        </div>
+
         <Link
           href="/shopping/coupon"
-          className="ml-auto flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 md:ml-0"
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 md:ml-0"
         >
           <TicketPercent className="size-4" aria-hidden />
           โค้ดส่วนลด
@@ -46,10 +51,10 @@ export function Navbar() {
       </div>
 
       {/* เมนูหลัก (มือถือ) */}
-      <nav aria-label="เมนูหลัก (มือถือ)" className="border-t border-border md:hidden">
-        <ul className="no-scrollbar flex gap-1 overflow-x-auto px-2 py-1.5">
+      <nav aria-label="เมนูหลัก (มือถือ)" className="border-t border-border xl:hidden">
+        <ul className="no-scrollbar flex snap-x snap-mandatory scroll-px-2 gap-1 overflow-x-auto overscroll-x-contain px-2 py-1.5">
           {MAIN_NAV.map((item) => (
-            <li key={item.href} className="shrink-0">
+            <li key={item.href} className="shrink-0 snap-start">
               <Link href={item.href} className="block rounded-md px-3 py-1.5 text-sm font-medium hover:bg-muted">
                 {item.label}
               </Link>
@@ -60,9 +65,9 @@ export function Navbar() {
 
       {/* แถบ 12 หมวดหมู่ */}
       <nav aria-label="หมวดหมู่สินค้า" className="border-t border-border bg-muted/40">
-        <ul className="no-scrollbar mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 py-1.5 sm:px-4">
+        <ul className="no-scrollbar mx-auto flex max-w-7xl snap-x snap-mandatory scroll-px-2 gap-1 overflow-x-auto overscroll-x-contain px-2 py-1.5 sm:px-4">
           {CATEGORIES.map((category) => (
-            <li key={category.slug} className="shrink-0">
+            <li key={category.slug} className="shrink-0 snap-start">
               <Link
                 href={categoryPath(category.slug)}
                 className="block rounded-full px-3 py-1 text-[13px] text-muted-foreground transition-colors hover:bg-background hover:text-primary"

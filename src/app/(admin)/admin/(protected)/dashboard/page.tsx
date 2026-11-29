@@ -6,6 +6,8 @@ import { StatCard } from "@/components/admin/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PLATFORM_LABEL } from "@/lib/constants/labels";
+import { requireRole } from "@/lib/auth";
+import { CAN } from "@/lib/permissions";
 import { getDashboardStats } from "@/lib/queries/stats";
 import { articlePath } from "@/lib/seo";
 import { formatThaiDate } from "@/lib/utils";
@@ -15,6 +17,7 @@ export const metadata: Metadata = { title: "แดชบอร์ด" };
 const nf = new Intl.NumberFormat("th-TH");
 
 export default async function DashboardPage() {
+  await requireRole(CAN.accessCms);
   const s = await getDashboardStats();
 
   return (

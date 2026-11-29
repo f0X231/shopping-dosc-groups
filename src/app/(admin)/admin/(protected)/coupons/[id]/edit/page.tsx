@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireRole } from "@/lib/auth";
+import { CAN } from "@/lib/permissions";
 import { notFound } from "next/navigation";
 import { CouponForm } from "@/components/admin/CouponForm";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -8,6 +10,7 @@ import { getCouponForEdit, getFormOptions } from "@/lib/queries/admin";
 export const metadata: Metadata = { title: "แก้ไขคูปอง" };
 
 export default async function EditCouponPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireRole(CAN.manageCoupons);
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const [coupon, options] = await Promise.all([getCouponForEdit(id), getFormOptions()]);

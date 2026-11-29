@@ -15,14 +15,20 @@ export interface DemoBrand {
   sortOrder: number;
 }
 
+export interface DemoOffer {
+  platform: Platform;
+  storeName?: string;
+  price: string;
+  originalPrice: string | null;
+}
+
 export interface DemoProduct {
   key: string;
   sku: string;
   name: string;
   description: string;
-  price: string;
-  originalPrice: string | null;
-  platform: Platform;
+  /** หลายร้าน → ใช้ทดสอบการเปรียบเทียบราคา */
+  offers: DemoOffer[];
   brandSlug: string;
   categorySlug: CategorySlug;
 }
@@ -111,9 +117,11 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     sku: "DEMO-LUM-UV50",
     name: "Lumière Skin UV Shield Sunscreen SPF50+ PA++++ 50 มล.",
     description: "กันแดดเนื้อเจลบางเบา ซึมไว ไม่ทิ้งคราบขาว เหมาะกับผิวมันและผิวผสม",
-    price: "459.00",
-    originalPrice: "590.00",
-    platform: "SHOPEE",
+    offers: [
+      { platform: "SHOPEE", storeName: "Lumière Skin Official", price: "459.00", originalPrice: "590.00" },
+      { platform: "LAZADA", storeName: "LazMall", price: "479.00", originalPrice: "590.00" },
+      { platform: "TIKTOK_SHOP", price: "449.00", originalPrice: "590.00" },
+    ],
     brandSlug: "lumiere-skin",
     categorySlug: "beauty-and-personal-care",
   },
@@ -122,9 +130,10 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     sku: "DEMO-LUM-HYA30",
     name: "Lumière Skin Hydra Serum Hyaluronic Acid 30 มล.",
     description: "เซรั่มไฮยาลูรอนเข้มข้น เติมความชุ่มชื้นให้ผิวอิ่มน้ำตลอดวัน",
-    price: "690.00",
-    originalPrice: "890.00",
-    platform: "LAZADA",
+    offers: [
+      { platform: "LAZADA", storeName: "LazMall", price: "690.00", originalPrice: "890.00" },
+      { platform: "SHOPEE", storeName: "Shopee Mall", price: "715.00", originalPrice: "890.00" },
+    ],
     brandSlug: "lumiere-skin",
     categorySlug: "beauty-and-personal-care",
   },
@@ -133,9 +142,11 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     sku: "DEMO-VW-BUDSPRO",
     name: "VoltWave Buds Pro หูฟังไร้สาย ตัดเสียงรบกวน ANC",
     description: "หูฟัง True Wireless ตัดเสียงรบกวนแบบ Active ใช้งานต่อเนื่อง 8 ชม. กันน้ำ IPX5",
-    price: "1990.00",
-    originalPrice: "2990.00",
-    platform: "SHOPEE",
+    offers: [
+      { platform: "SHOPEE", storeName: "VoltWave Official", price: "1990.00", originalPrice: "2990.00" },
+      { platform: "LAZADA", price: "2090.00", originalPrice: "2990.00" },
+      { platform: "OFFICIAL_STORE", storeName: "voltwave.example", price: "2290.00", originalPrice: "2990.00" },
+    ],
     brandSlug: "voltwave",
     categorySlug: "electronics",
   },
@@ -144,9 +155,10 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     sku: "DEMO-VW-AF55",
     name: "VoltWave หม้อทอดไร้น้ำมัน ดิจิทัล 5.5 ลิตร",
     description: "หม้อทอดไร้น้ำมันหน้าจอดิจิทัล 8 โหมดสำเร็จรูป ตะกร้าเคลือบกันติด ล้างง่าย",
-    price: "2490.00",
-    originalPrice: "3290.00",
-    platform: "LAZADA",
+    offers: [
+      { platform: "LAZADA", storeName: "LazMall", price: "2490.00", originalPrice: "3290.00" },
+      { platform: "SHOPEE", price: "2590.00", originalPrice: "3290.00" },
+    ],
     brandSlug: "voltwave",
     categorySlug: "home-appliances",
   },
@@ -155,9 +167,7 @@ export const DEMO_PRODUCTS: DemoProduct[] = [
     sku: "DEMO-PAW-CAT15",
     name: "PawPal อาหารแมวเกรดพรีเมียม สูตรปลาทะเล 1.5 กก.",
     description: "โปรตีนสูง เสริมทอรีนและโอเมก้า 3 บำรุงขนและสายตา ไม่ใส่สีสังเคราะห์",
-    price: "389.00",
-    originalPrice: "450.00",
-    platform: "TIKTOK_SHOP",
+    offers: [{ platform: "TIKTOK_SHOP", storeName: "PawPal Official", price: "389.00", originalPrice: "450.00" }],
     brandSlug: "pawpal",
     categorySlug: "pets",
   },

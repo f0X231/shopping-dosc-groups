@@ -1,26 +1,57 @@
 ---
 name: cms-affiliate
-description: กฎการสร้างระบบหลังบ้าน (admin) ของ shopping-dosc-groups — layout/auth ของ /admin/**, Server Actions, ฟอร์มด้วย zod, Tiptap editor ที่แทรกการ์ดสินค้า affiliate, การจัดอันดับสินค้าในบทความ, dashboard สถิติ และ route /go/[productId] สำหรับ click tracking. ใช้เมื่อแตะ src/app/(admin)/, src/components/admin/, src/actions/, src/lib/validations/, src/lib/auth.ts, src/proxy.ts หรือ src/app/go/.
+description: กฎการสร้างระบบหลังบ้าน (admin) ของ shopping-dosc-groups — ผู้ใช้หลายคน + RBAC (ADMIN/EDITOR/WRITER), auth ของ /admin/**, อัปโหลดรูป (sharp → WebP), auto-save, UI มือถือ, Server Actions, ฟอร์มด้วย zod, Tiptap editor ที่แทรกการ์ดสินค้า affiliate, การจัดอันดับสินค้าในบทความ, dashboard สถิติ และ route /go/[productId] สำหรับ click tracking. ใช้เมื่อแตะ src/app/(admin)/, src/components/admin/, src/actions/, src/lib/validations/, src/lib/auth.ts, src/lib/permissions.ts, src/lib/media/, src/proxy.ts, src/app/api/admin/ หรือ src/app/go/.
 ---
 
 # CMS & Affiliate
 
-## Auth และการป้องกัน `/admin/**`
+## ผู้ใช้ สิทธิ์ (RBAC) และการป้องกัน `/admin/**`
 
-Session = JWT HS256 (`jose`) ใน cookie `admin_session` (HttpOnly, SameSite=lax, Secure ใน production, อายุ 7 วัน)
-รหัสผ่านเดียวจาก `ADMIN_PASSWORD` (≥ 12 ตัว) เซ็นด้วย `SESSION_SECRET` (≥ 32 ตัว)
+ทีมงานหลายคน (ตาราง `User`) login ด้วยอีเมล + รหัสผ่าน (scrypt) — session เป็น **JWE** (`jose`, A256GCM, key = SHA-256 ของ `SESSION_SECRET`)
+เก็บ `userId` + `role` ใน cookie `admin_session` (HttpOnly, SameSite=lax, Secure ใน production, อายุ 7 วัน)
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/lib/session.ts` | sign/verify token (ไม่มี `server-only` เพราะ proxy ใช้ด้วย) |
-| `src/lib/auth.ts` | `requireAdmin()`, `verifyAdminPassword()` (constant-time), สร้าง/ลบ cookie, rate limit login 5 ครั้ง/15 นาที (in-memory) |
-| `src/actions/auth.actions.ts` | `loginAction` (useActionState), `logoutAction`; `next` ต้องเป็น path ใต้ `/admin` (กัน open redirect) |
+| `src/lib/permissions.ts` | ตารางสิทธิ์ `CAN`, `can(role, permission)`, `canEditArticle()` — ใช้ได้ทั้ง server/client |
+| `src/lib/session.ts` | เข้ารหัส/ถอดรหัส session (ไม่มี `server-only` เพราะ proxy ใช้ด้วย) |
+| `src/lib/auth.ts` | `getCurrentUser()` (อ่าน role/isActive จาก **DB ทุก request**, `cache()`), `requireRole(roles)`, สร้าง/ลบ cookie, rate limit |
+| `src/lib/password.ts` | `hashPassword` / `verifyPassword` (scrypt, constant-time) + dummy hash กันเดาอีเมล |
+| `src/actions/auth.actions.ts` | `loginAction`, `logoutAction`, `changeOwnPassword` |
+| `src/actions/user.actions.ts` | `createUser`, `updateUser`, `toggleUserActive` (ADMIN) |
 
-ป้องกัน 3 ชั้น (ห้ามพึ่งชั้นเดียว):
-1. `src/proxy.ts` — ตรวจลายเซ็น JWT (ไม่ query DB) ไม่ผ่าน → `/admin/login?next=…`
-2. `src/app/(admin)/admin/(protected)/layout.tsx` — `await requireAdmin()`
+### ตารางสิทธิ์
+
+| ความสามารถ (`CAN.*`) | WRITER | EDITOR | ADMIN |
+|---|:-:|:-:|:-:|
+| `accessCms` dashboard, บัญชีของฉัน | ✅ | ✅ | ✅ |
+| `writeArticle` สร้าง/แก้ **ฉบับร่างของตัวเอง** | ✅ | ✅ (ทุกบทความ) | ✅ |
+| `publishArticle` เผยแพร่/ซ่อน, ปักหมุด, ลบ, แก้บทความคนอื่น/ที่เผยแพร่แล้ว | ❌ | ✅ | ✅ |
+| `createProduct` เพิ่มสินค้า | ✅ | ✅ | ✅ |
+| `manageProducts` แก้ราคา/ลิงก์, ปิด, ลบสินค้า | ❌ | ✅ | ✅ |
+| `manageBrands` / `manageCoupons` | ❌ | ✅ | ✅ |
+| `uploadMedia` อัปโหลดรูป | ✅ | ✅ | ✅ |
+| `manageUsers` `/admin/users` | ❌ | ❌ | ✅ |
+
+กฎของ WRITER (บังคับใน `applyRoleRules()` ของ `article.actions.ts` ไม่ใช่แค่ซ่อนปุ่ม):
+- บันทึกได้เฉพาะ `published: false` — `isFeatured`/`publishedAt` คงค่าเดิมเสมอ
+- แก้ได้เฉพาะบทความที่ `authorId === user.id` **และยังไม่เผยแพร่** (ถ้าให้แก้บทความที่เผยแพร่แล้ว การบันทึกจะดึงบทความลงจากหน้าเว็บ)
+- หน้ารายการบทความแสดงเฉพาะบทความของตัวเอง
+
+กันล็อกตัวเองออก: ลดสิทธิ์/ระงับบัญชีตัวเองไม่ได้ และต้องเหลือ ADMIN ที่ใช้งานได้ ≥ 1 บัญชี
+
+### ป้องกัน 3 ชั้น (ห้ามพึ่งชั้นเดียว)
+1. `src/proxy.ts` — ถอดรหัส session (ไม่ query DB) ไม่ผ่าน → `/admin/login?next=…` (API → 401 JSON); `/admin/users` กรอง role หยาบ
+2. `(protected)/layout.tsx` + **ทุก page** — `await requireRole(CAN.xxx)` ตามความสามารถของหน้านั้น
    - หน้า login อยู่ **นอก** `(protected)` เพื่อไม่ให้ redirect วน
-3. **ทุก Server Action** เรียก `await requireAdmin()` เป็นบรรทัดแรก — Server Action เรียกได้จากภายนอกเสมอ แม้หน้าจะถูกป้องกันอยู่
+3. **ทุก Server Action** — `const user = await requireRole(CAN.xxx)` บรรทัดแรก แล้วตรวจเงื่อนไขละเอียด (เจ้าของ/สถานะ) ต่อใน action
+   - Route handler (`/api/admin/*`) ใช้ `getCurrentUser()` + `can()` แล้วตอบ 401/403 เป็น JSON (ห้าม redirect)
+
+`requireRole` ไม่ผ่าน: ยังไม่ login/ถูกระงับ → `/admin/login`; role ไม่พอ → `/admin/dashboard?denied=1` (แสดง `DeniedNotice`)
+ระงับบัญชี / เปลี่ยน role มีผล **ทันที** เพราะ `getCurrentUser()` อ่านจาก DB (role ใน cookie ใช้แค่กรองหยาบใน proxy)
+
+### Audit trail
+`Article` และ `Product` มี `authorId` (ผู้สร้าง) และ `updatedById` (ผู้แก้ล่าสุด) — ทุก action ที่เขียนต้องตั้ง `updatedById: user.id`
+`authorName` (ชื่อที่แสดงหน้าเว็บ) ว่าง → ใช้ชื่อเดิมของบทความ → ถ้าบทความใหม่ใช้ชื่อผู้สร้าง
 
 `src/app/(admin)/admin/layout.tsx`: `dynamic = "force-dynamic"` และ `robots: { index: false, follow: false }`
 
@@ -29,20 +60,19 @@ Session = JWT HS256 (`jose`) ใน cookie `admin_session` (HttpOnly, SameSite=l
 ```ts
 "use server";
 
-export async function updateArticle(
-  id: number,
-  input: unknown,
-): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
-  const parsed = articleSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "ข้อมูลไม่ถูกต้อง", fieldErrors: parsed.error.flatten().fieldErrors };
-
-  // ... prisma.$transaction(...)
-
-  revalidatePath(articlePath(categorySlug, id));
-  revalidatePath(`/shopping/${categorySlug}`);
-  revalidatePath("/shopping");
-  return { ok: true, data: { id } };
+export async function updateProduct(id: number, input: unknown): Promise<ActionResult<{ id: number }>> {
+  const user = await requireRole(CAN.manageProducts); // 1. สิทธิ์
+  const productId = parseId(id);                       // 2. id
+  if (productId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
+  const parsed = productSchema.safeParse(input);        // 3. zod
+  if (!parsed.success) return validationError(parsed.error);
+  try {
+    await prisma.product.update({ where: { id: productId }, data: { ...fields, updatedById: user.id } }); // 4. audit
+    revalidateProducts();                               // 5. revalidate
+    return ok({ id: productId });
+  } catch (error) {
+    return handleActionError(error);
+  }
 }
 ```
 
@@ -75,15 +105,49 @@ export type ActionResult<T = void> =
 
 | Route | หน้าที่ |
 |---|---|
-| `/admin/dashboard` | คลิกวันนี้/7 วัน/30 วัน, Top 10 สินค้าตามคลิก, Top 10 บทความตาม view และคลิก, คูปองใกล้หมดอายุ |
+| `/admin/dashboard` | จำนวนบทความ, ยอดวิวรวม, คลิกรวม/7 วัน, Top 5 สินค้าตามคลิก, Top 5 บทความตามวิว, คูปองใกล้หมดอายุ |
 | `/admin/articles` | ตารางพร้อมกรองตาม type/หมวด/สถานะ, ค้นหา title, แบ่งหน้า |
 | `/admin/articles/new` · `[id]/edit` | `ArticleForm` = ข้อมูลหลัก + SEO + Tiptap + แผง "สินค้าในบทความ" (อันดับตามการ์ดใน editor, กรอก highlight/note) + แท็ก |
-| `/admin/products` | คลังสินค้า, แก้ราคา/ลิงก์ inline, แสดง `clickCount` และจำนวนบทความที่ใช้ |
-| `/admin/brands` · `/admin/coupons` | CRUD |
+| `/admin/products` | คลังสินค้า, แสดงราคาเริ่มต้น + จำนวนร้าน, `clickCount` และจำนวนบทความที่ใช้; ฟอร์มมีส่วน "ร้านค้า / ราคา" เพิ่ม/ลบ/แก้ได้หลายร้าน (สูงสุด 10) พร้อมป้าย "ถูกที่สุด" |
+| `/admin/brands` · `/admin/coupons` | CRUD (EDITOR ขึ้นไป) |
+| `/admin/users` | ทีมงาน: สร้างบัญชี, เปลี่ยน role, ระงับ, ตั้งรหัสผ่านใหม่ (ADMIN) |
+| `/admin/account` | เปลี่ยนรหัสผ่านของตัวเอง (ทุก role) |
+
+### Mobile-friendly
+- `AdminShell` = sidebar ถาวรบน `lg` / slide-over drawer บนมือถือ (ปุ่ม ☰, Esc/แตะฉากหลังปิด, ล็อก scroll)
+- หน้ารายการ: `md:hidden` การ์ด + `hidden md:block` ตาราง — ใช้ JSX ของปุ่ม action ชุดเดียวกันทั้งสองแบบ
+- ปุ่มแตะ (RowAction, ปุ่มในฟอร์ม, เมนู) สูง ≥ 44px บนมือถือ (`h-11 md:h-8`)
+- Toolbar ของ editor: แถวเดียวเลื่อนแนวนอนบนมือถือ (`overflow-x-auto`), ตัดบรรทัดบน `md`
 
 - UI ใช้ primitive สไตล์ shadcn/ui ใน `src/components/ui/` (`button`, `input` (Input/Textarea/Select/Label), `badge`, `card`, `table`) — modal ใช้ native `<dialog>`
 - ลบ Product ที่ยังถูกใช้ในบทความ: แสดงรายการบทความที่จะได้รับผลกระทบ และแนะนำให้ตั้ง `isActive = false` แทน
-- query ของ dashboard ใช้ `groupBy` / `$queryRaw` แบบ aggregate บน index `[productId, createdAt]` ห้ามดึง ClickLog ทั้งหมดมานับใน JS
+- query ของ dashboard ใช้ `count`/`aggregate` ใน DB ห้ามดึง ClickLog ทั้งหมดมานับใน JS
+
+## อัปโหลดรูป (Media)
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `src/app/api/admin/upload/route.ts` | `POST` multipart (`file`, `purpose`) → `{ url, width, height }` |
+| `src/lib/media/image.ts` | ตรวจ magic bytes (JPEG/PNG/WebP/GIF/AVIF — **ไม่รับ SVG**), `processImage()` ด้วย sharp |
+| `src/lib/media/storage.ts` | `StorageDriver` + `getStorage()` เลือกตาม `STORAGE_DRIVER` (`local` / `s3`) |
+| `src/lib/media/local-storage.ts` | เขียนไฟล์ที่ `UPLOAD_DIR` (ค่าเริ่มต้น `./uploads`) |
+| `src/lib/media/s3-storage.ts` | โครงสำหรับ R2/S3 (ยังไม่เปิดใช้ — มีขั้นตอนในไฟล์) |
+| `src/app/uploads/[...path]/route.ts` | เสิร์ฟไฟล์ local (`Cache-Control: immutable`) |
+| `src/components/admin/ImageUploader.tsx` | ลากวาง/แตะเลือก (มือถือ), progress, พรีวิว, ใช้ URL แทนได้ |
+
+ขั้นตอนของ upload: session + `can(uploadMedia)` → Origin ตรงกับ host → ≤ 5MB (ตรวจ `content-length` ก่อนอ่าน body) → magic bytes → sharp `rotate()` (ตาม EXIF) → ย่อด้านยาวตาม `purpose` (content 1600, cover 1920, product 1200, logo 512, banner 2400) → WebP q82 (ตัด EXIF/GPS ทิ้ง) → `uploads/YYYY/MM/<uuid>.webp`
+
+- **ห้ามเก็บไฟล์อัปโหลดใน `public/`** — `next start` เสิร์ฟเฉพาะไฟล์ใน `public/` ที่มีตอน build
+- `UPLOAD_DIR` ต้องเป็น persistent disk บน production (container ที่ลบทิ้งทุก deploy = รูปหาย → ใช้ R2/S3)
+- path ภายในที่ `isAllowedImageUrl()` ยอมรับ: `/uploads/YYYY/MM/<uuid>.webp` และ `/images/...` เท่านั้น
+- ไม่มีตาราง Media / ไม่ลบไฟล์อัตโนมัติเมื่อเปลี่ยนรูป (ไฟล์เก่ายังอยู่ใน `UPLOAD_DIR`)
+
+## Auto-save ฉบับร่าง (`ArticleForm`)
+- ทุก 30 วินาที **ถ้ามีการแก้ไข** (`setInterval` + ref — ไม่ใช่ debounce เพื่อให้บันทึกได้แม้พิมพ์ต่อเนื่อง)
+- auto-save ส่ง `published: false` เสมอ และ **ไม่ทำงานกับบทความที่เผยแพร่อยู่** (กันเนื้อหาที่แก้ไม่เสร็จขึ้นหน้าเว็บ)
+- ยังไม่มีชื่อ/หมวดหมู่ → ข้ามพร้อมแจ้งสถานะ; บทความใหม่ที่ auto-save ครั้งแรก → `history.replaceState` ไป `/admin/articles/[id]/edit`
+- สถานะ: "กำลังบันทึก…" / "บันทึกล่าสุดเมื่อ HH:mm น." / "มีการแก้ไขที่ยังไม่บันทึก" (`role="status"`)
+- `beforeunload` เตือนเมื่อยังมีการแก้ไขที่ไม่ได้บันทึก (ไม่ครอบคลุมการคลิกลิงก์ภายในของ Next)
 
 ## Tiptap Editor
 
@@ -106,9 +170,9 @@ export type ActionResult<T = void> =
 ไฟล์: `src/app/go/[productId]/route.ts`
 
 ลำดับการทำงาน (ห้ามสลับ):
-1. ตรวจ `productId` เป็นจำนวนเต็มบวกในช่วง Int32 ไม่ใช่ → redirect `/shopping`
-2. หา product ที่ `isActive: true` ไม่พบ → redirect `/shopping`
-3. อ่าน `?a=articleId` (optional, ตรวจรูปแบบเหมือนกัน)
+1. ตรวจ `productId` เป็นจำนวนเต็มบวกในช่วง Int32 ไม่ใช่ → redirect `/shopping/products`
+2. หา product ที่ `isActive: true` พร้อม offer ที่เปิดอยู่ → เลือก `?offer=` ถ้าเป็นของสินค้านี้ ไม่งั้นใช้ร้านที่ถูกที่สุด; ไม่มีร้านเลย → redirect `/shopping/products`
+3. อ่าน `?a=articleId` (optional, ตรวจรูปแบบเหมือนกัน) — บันทึก `offerId` ลง ClickLog ด้วย
 4. เก็บค่าจาก header **ก่อน** เรียก `after()` ได้แก่ IP แรกของ `x-forwarded-for` → hash ด้วย SHA-256 + `CLICK_IP_SALT`, user-agent (≤512), referer (≤1024), country
 5. `after()` ทำ `$transaction([clickLog.create, product.update({ clickCount: { increment: 1 } })])` ถ้า articleId ไม่มีจริงให้ใส่เป็น null และ catch error ทุกตัว (การ log ล้มเหลวต้องไม่กระทบ redirect)
 6. ตอบ `302` ไป `affiliateUrl` พร้อม `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`

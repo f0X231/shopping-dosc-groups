@@ -18,6 +18,10 @@ mkdir -p \
   "src/app/(public)/shopping/coupon" \
   "src/app/(public)/shopping/mall/[brand]" \
   "src/app/(public)/shopping/tags/[tag]" \
+  "src/app/(public)/shopping/products" \
+  "src/app/(public)/shopping/search" \
+  src/app/api/search \
+  src/components/search \
   "src/app/(public)/shopping/[category]/[id]" \
   "src/app/(admin)/admin/login" \
   "src/app/(admin)/admin/(protected)/dashboard" \
@@ -29,6 +33,12 @@ mkdir -p \
   "src/app/(admin)/admin/(protected)/brands/[id]/edit" \
   "src/app/(admin)/admin/(protected)/coupons/new" \
   "src/app/(admin)/admin/(protected)/coupons/[id]/edit" \
+  "src/app/(admin)/admin/(protected)/users/new" \
+  "src/app/(admin)/admin/(protected)/users/[id]/edit" \
+  "src/app/(admin)/admin/(protected)/account" \
+  src/app/api/admin/upload \
+  "src/app/uploads/[...path]" \
+  src/lib/media \
   src/components/admin/editor \
   "src/app/go/[productId]" \
   "src/app/api/views/[id]" \
@@ -80,6 +90,9 @@ touch \
   "src/app/(public)/shopping/mall/page.tsx" \
   "src/app/(public)/shopping/mall/[brand]/page.tsx" \
   "src/app/(public)/shopping/tags/[tag]/page.tsx" \
+  "src/app/(public)/shopping/products/page.tsx" \
+  "src/app/(public)/shopping/search/page.tsx" \
+  src/app/api/search/route.ts \
   "src/app/(public)/shopping/[category]/page.tsx" \
   "src/app/(public)/shopping/[category]/not-found.tsx" \
   "src/app/(public)/shopping/[category]/[id]/page.tsx" \
@@ -103,7 +116,13 @@ touch \
   "src/app/(admin)/admin/(protected)/brands/[id]/edit/page.tsx" \
   "src/app/(admin)/admin/(protected)/coupons/page.tsx" \
   "src/app/(admin)/admin/(protected)/coupons/new/page.tsx" \
-  "src/app/(admin)/admin/(protected)/coupons/[id]/edit/page.tsx"
+  "src/app/(admin)/admin/(protected)/coupons/[id]/edit/page.tsx" \
+  "src/app/(admin)/admin/(protected)/users/page.tsx" \
+  "src/app/(admin)/admin/(protected)/users/new/page.tsx" \
+  "src/app/(admin)/admin/(protected)/users/[id]/edit/page.tsx" \
+  "src/app/(admin)/admin/(protected)/account/page.tsx" \
+  src/app/api/admin/upload/route.ts \
+  "src/app/uploads/[...path]/route.ts"
 
 # ---------- Components ----------
 touch \
@@ -112,6 +131,12 @@ touch \
   src/components/layout/Breadcrumbs.tsx \
   src/components/layout/ListingLayout.tsx \
   src/components/layout/ArticleListingPage.tsx \
+  src/components/layout/MobileBottomNav.tsx \
+  src/components/search/InstantSearch.tsx \
+  src/components/search/SearchDialog.tsx \
+  src/components/product/ProductCatalogCard.tsx \
+  src/components/product/OfferList.tsx \
+  src/components/product/StickyBuyBar.tsx \
   src/components/home/HeroTrending.tsx \
   src/components/home/BrandMallStrip.tsx \
   src/components/home/PopularTags.tsx \
@@ -142,6 +167,12 @@ touch \
   src/components/ui/card.tsx \
   src/components/ui/table.tsx \
   src/components/admin/AdminNav.tsx \
+  src/components/admin/AdminShell.tsx \
+  src/components/admin/DeniedNotice.tsx \
+  src/components/admin/ImageUploader.tsx \
+  src/components/admin/upload-client.ts \
+  src/components/admin/UserForm.tsx \
+  src/components/admin/ChangePasswordForm.tsx \
   src/components/admin/AdminPager.tsx \
   src/components/admin/PageHeader.tsx \
   src/components/admin/StatCard.tsx \
@@ -166,6 +197,15 @@ touch \
   src/lib/seo.ts \
   src/lib/auth.ts \
   src/lib/session.ts \
+  src/lib/product-offers.ts \
+  src/lib/queries/search.ts \
+  src/lib/password.ts \
+  src/lib/permissions.ts \
+  src/lib/media/image.ts \
+  src/lib/media/storage.ts \
+  src/lib/media/local-storage.ts \
+  src/lib/media/s3-storage.ts \
+  src/lib/validations/user.ts \
   src/lib/action-utils.ts \
   src/lib/revalidate.ts \
   src/lib/image-hosts.ts \
@@ -195,7 +235,8 @@ touch \
   src/actions/product.actions.ts \
   src/actions/brand.actions.ts \
   src/actions/coupon.actions.ts \
-  src/actions/auth.actions.ts
+  src/actions/auth.actions.ts \
+  src/actions/user.actions.ts
 
 # ---------- Types ----------
 touch \

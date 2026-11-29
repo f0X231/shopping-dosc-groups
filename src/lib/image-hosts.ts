@@ -36,9 +36,21 @@ function hostMatches(hostname: string, pattern: string): boolean {
   return hostname === pattern;
 }
 
-/** URL รูปที่ใช้ได้: path ภายในเว็บ (/...) หรือ https จากโดเมนที่อนุญาต */
+/**
+ * path ภายในที่อนุญาต:
+ *   /uploads/YYYY/MM/<uuid>.webp — ไฟล์ที่อัปโหลดผ่าน CMS
+ *   /images/...                  — ไฟล์ static ใน public/images
+ * ห้าม "..", "//", query string และอักขระพิเศษ
+ */
+const LOCAL_IMAGE_PATTERN = /^\/(?:uploads\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.webp|images\/[A-Za-z0-9_\-/]+\.(?:webp|png|jpe?g|gif|avif|svg))$/;
+
+export function isAllowedLocalImagePath(value: string): boolean {
+  return LOCAL_IMAGE_PATTERN.test(value) && !value.includes("..") && !value.includes("//");
+}
+
+/** URL รูปที่ใช้ได้: path ภายในที่อนุญาต หรือ https จากโดเมนที่อนุญาต */
 export function isAllowedImageUrl(value: string): boolean {
-  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  if (value.startsWith("/")) return isAllowedLocalImagePath(value);
   try {
     const url = new URL(value);
     if (url.protocol !== "https:") return false;

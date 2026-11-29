@@ -2,7 +2,8 @@
 
 import type { Platform, Prisma } from "@/generated/prisma/client";
 import { ActionError, handleActionError, ok, parseId, validationError } from "@/lib/action-utils";
-import { requireAdmin } from "@/lib/auth";
+import { requireRole, type SessionUser } from "@/lib/auth";
+import { CAN, can, canEditArticle } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { articleRevalidateSelect, revalidateArticle } from "@/lib/revalidate";
 import { type ArticleData, articleSchema, toTagSlug } from "@/lib/validations/article";
@@ -35,6 +36,26 @@ function resolvePublishedAt(data: ArticleData, existing: Date | null): Date | nu
   if (data.publishedAt) return data.publishedAt;
   if (data.published) return existing ?? new Date();
   return existing;
+}
+
+/**
+ * บังคับกฎของ role ที่ไม่มีสิทธิ์เผยแพร่ (WRITER):
+ * บันทึกได้เฉพาะฉบับร่าง — published/isFeatured/publishedAt คงค่าเดิมของบทความเสมอ
+ */
+function applyRoleRules(
+  user: SessionUser,
+  data: ArticleData,
+  existing: { isFeatured: boolean; publishedAt: Date | null; authorName: string | null } | null,
+): ArticleData {
+  // ชื่อผู้เขียนว่าง → ใช้ชื่อเดิมของบทความ (ไม่ใช่ชื่อบรรณาธิการที่มาแก้) → ถ้าบทความใหม่ใช้ชื่อผู้สร้าง
+  const withAuthor = { ...data, authorName: data.authorName ?? existing?.authorName ?? user.name };
+  if (can(user.role, "publishArticle")) return withAuthor;
+  return {
+    ...withAuthor,
+    published: false,
+    isFeatured: existing?.isFeatured ?? false,
+    publishedAt: existing?.publishedAt ?? null,
+  };
 }
 
 /**
@@ -78,62 +99,85 @@ async function syncRelations(tx: Tx, articleId: number, data: ArticleData): Prom
   }
 }
 
-export async function createArticle(input: unknown): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
+export interface SaveArticleResult {
+  id: number;
+  savedAt: string;
+  published: boolean;
+}
+
+export async function createArticle(input: unknown): Promise<ActionResult<SaveArticleResult>> {
+  const user = await requireRole(CAN.writeArticle);
   const parsed = articleSchema.safeParse(input);
   if (!parsed.success) return validationError(parsed.error);
-  const data = parsed.data;
+  const data = applyRoleRules(user, parsed.data, null);
 
   try {
-    const id = await prisma.$transaction(async (tx) => {
-      const article = await tx.article.create({
-        data: articleFields(data, resolvePublishedAt(data, null)),
-        select: { id: true },
+    const article = await prisma.$transaction(async (tx) => {
+      const created = await tx.article.create({
+        data: { ...articleFields(data, resolvePublishedAt(data, null)), authorId: user.id, updatedById: user.id },
+        select: { id: true, updatedAt: true, published: true },
       });
-      await syncRelations(tx, article.id, data);
-      return article.id;
+      await syncRelations(tx, created.id, data);
+      return created;
     });
 
-    revalidateArticle(await prisma.article.findUnique({ where: { id }, select: articleRevalidateSelect }));
-    return ok({ id });
+    revalidateArticle(await prisma.article.findUnique({ where: { id: article.id }, select: articleRevalidateSelect }));
+    return ok({ id: article.id, savedAt: article.updatedAt.toISOString(), published: article.published });
   } catch (error) {
     return handleActionError(error);
   }
 }
 
-export async function updateArticle(id: number, input: unknown): Promise<ActionResult<{ id: number }>> {
-  await requireAdmin();
+export async function updateArticle(id: number, input: unknown): Promise<ActionResult<SaveArticleResult>> {
+  const user = await requireRole(CAN.writeArticle);
   const articleId = parseId(id);
   if (articleId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   const parsed = articleSchema.safeParse(input);
   if (!parsed.success) return validationError(parsed.error);
-  const data = parsed.data;
 
   try {
     const before = await prisma.article.findUnique({
       where: { id: articleId },
-      select: { ...articleRevalidateSelect, publishedAt: true },
+      select: {
+        ...articleRevalidateSelect,
+        publishedAt: true,
+        published: true,
+        isFeatured: true,
+        authorId: true,
+        authorName: true,
+      },
     });
     if (!before) return { ok: false, error: "ไม่พบบทความนี้" };
+    if (!canEditArticle(user, before)) {
+      return {
+        ok: false,
+        error: before.published
+          ? "บทความนี้เผยแพร่แล้ว — นักเขียนแก้ไขไม่ได้ กรุณาติดต่อบรรณาธิการ"
+          : "คุณแก้ไขได้เฉพาะบทความของตัวเอง",
+      };
+    }
+    const data = applyRoleRules(user, parsed.data, before);
 
-    await prisma.$transaction(async (tx) => {
-      await tx.article.update({
+    const saved = await prisma.$transaction(async (tx) => {
+      const updated = await tx.article.update({
         where: { id: articleId },
-        data: articleFields(data, resolvePublishedAt(data, before.publishedAt)),
+        data: { ...articleFields(data, resolvePublishedAt(data, before.publishedAt)), updatedById: user.id },
+        select: { updatedAt: true, published: true },
       });
       await syncRelations(tx, articleId, data);
+      return updated;
     });
 
     const after = await prisma.article.findUnique({ where: { id: articleId }, select: articleRevalidateSelect });
     revalidateArticle(before, after);
-    return ok({ id: articleId });
+    return ok({ id: articleId, savedAt: saved.updatedAt.toISOString(), published: saved.published });
   } catch (error) {
     return handleActionError(error);
   }
 }
 
 export async function deleteArticle(id: number): Promise<ActionResult<null>> {
-  await requireAdmin();
+  await requireRole(CAN.publishArticle);
   const articleId = parseId(id);
   if (articleId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   try {
@@ -149,7 +193,7 @@ export async function deleteArticle(id: number): Promise<ActionResult<null>> {
 }
 
 export async function toggleArticlePublished(id: number): Promise<ActionResult<{ published: boolean }>> {
-  await requireAdmin();
+  const user = await requireRole(CAN.publishArticle);
   const articleId = parseId(id);
   if (articleId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   try {
@@ -162,7 +206,11 @@ export async function toggleArticlePublished(id: number): Promise<ActionResult<{
     const published = !current.published;
     const updated = await prisma.article.update({
       where: { id: articleId },
-      data: { published, publishedAt: published ? (current.publishedAt ?? new Date()) : current.publishedAt },
+      data: {
+        published,
+        publishedAt: published ? (current.publishedAt ?? new Date()) : current.publishedAt,
+        updatedById: user.id,
+      },
       select: articleRevalidateSelect,
     });
     revalidateArticle(updated);
@@ -173,7 +221,7 @@ export async function toggleArticlePublished(id: number): Promise<ActionResult<{
 }
 
 export async function toggleArticleFeatured(id: number): Promise<ActionResult<{ isFeatured: boolean }>> {
-  await requireAdmin();
+  const user = await requireRole(CAN.publishArticle);
   const articleId = parseId(id);
   if (articleId === null) return { ok: false, error: "id ไม่ถูกต้อง" };
   try {
@@ -181,7 +229,7 @@ export async function toggleArticleFeatured(id: number): Promise<ActionResult<{ 
     if (!current) return { ok: false, error: "ไม่พบบทความนี้" };
     const updated = await prisma.article.update({
       where: { id: articleId },
-      data: { isFeatured: !current.isFeatured },
+      data: { isFeatured: !current.isFeatured, updatedById: user.id },
       select: articleRevalidateSelect,
     });
     revalidateArticle(updated);
@@ -207,7 +255,7 @@ export interface ProductPickerItem {
 }
 
 export async function searchProducts(query: unknown): Promise<ActionResult<ProductPickerItem[]>> {
-  await requireAdmin();
+  await requireRole(CAN.accessCms);
   const q = typeof query === "string" ? query.trim().slice(0, 100) : "";
   const asId = /^\d{1,9}$/.test(q) ? Number(q) : null;
 
