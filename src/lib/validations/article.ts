@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import type { TiptapMark, TiptapNode } from "@/types/article-content";
-import { isHttpUrl, optionalDate, optionalId, optionalImageUrl, optionalText, requiredId, requiredText } from "./common";
+import { isHttpUrl, isSafeInternalPath, optionalDate, optionalId, optionalImageUrl, optionalText, requiredId, requiredText } from "./common";
 
 // ---------------------------------------------------------------------------
 //  Tiptap JSON
@@ -44,7 +44,7 @@ const nodeSchema: z.ZodType<TiptapNode> = z.lazy(() =>
 
 function isSafeHref(value: unknown): boolean {
   if (typeof value !== "string") return false;
-  return (value.startsWith("/") && !value.startsWith("//")) || value.startsWith("#") || isHttpUrl(value);
+  return isSafeInternalPath(value) || value.startsWith("#") || isHttpUrl(value);
 }
 
 /** เดิน tree เพื่อตรวจ type ที่อนุญาต, ลิงก์, รูป และ productId */

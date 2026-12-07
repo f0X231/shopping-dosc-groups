@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
+import { CACHE_TAGS, cachedQuery } from "@/lib/data-cache";
 import { prisma } from "@/lib/prisma";
 import { type ProductCardData, productCardSelect, sellableProductWhere, toProductCard } from "@/lib/queries/products";
 
@@ -15,18 +16,32 @@ export const brandCardSelect = {
 
 export type BrandCardData = Prisma.BrandGetPayload<{ select: typeof brandCardSelect }>;
 
-export const getAllBrands = cache(async (): Promise<BrandCardData[]> =>
-  prisma.brand.findMany({ select: brandCardSelect, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+// จำนวนสินค้าในการ์ดแบรนด์ขึ้นกับสินค้า → ผูกทั้ง brands และ products
+const BRAND_CACHE = { tags: [CACHE_TAGS.brands, CACHE_TAGS.products], revalidate: 3600 } as const;
+
+/** ทุกแบรนด์ (หน้า Mall + ตัวกรองของ catalog ที่เป็น dynamic) */
+export const getAllBrands = cache(
+  cachedQuery(
+    async (): Promise<BrandCardData[]> =>
+      prisma.brand.findMany({ select: brandCardSelect, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    "all-brands",
+    BRAND_CACHE,
+  ),
 );
 
 /** แบรนด์ดังสำหรับหน้าแรก */
-export const getFeaturedBrands = cache(async (limit = 12): Promise<BrandCardData[]> =>
-  prisma.brand.findMany({
-    where: { isFeatured: true },
-    select: brandCardSelect,
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    take: limit,
-  }),
+export const getFeaturedBrands = cache(
+  cachedQuery(
+    async (limit: number = 12): Promise<BrandCardData[]> =>
+      prisma.brand.findMany({
+        where: { isFeatured: true },
+        select: brandCardSelect,
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        take: limit,
+      }),
+    "featured-brands",
+    BRAND_CACHE,
+  ),
 );
 
 export interface BrandDetail {

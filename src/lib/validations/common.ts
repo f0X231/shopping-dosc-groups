@@ -21,6 +21,14 @@ export const slugSchema = z
   .max(120)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug ใช้ได้เฉพาะ a-z, 0-9 และ - (เช่น my-brand)");
 
+/**
+ * path ภายในเว็บที่ปลอดภัยสำหรับ href: ขึ้นต้นด้วย "/" ตัวเดียว และไม่มี "\\"
+ * (เบราว์เซอร์แปลง "/\\evil.com" เป็น "//evil.com" = ลิงก์ออกนอกเว็บ)
+ */
+export function isSafeInternalPath(value: string): boolean {
+  return /^\/(?![/\\])/.test(value) && !value.includes("\\");
+}
+
 export function isHttpUrl(value: string, httpsOnly = false): boolean {
   try {
     const url = new URL(value);

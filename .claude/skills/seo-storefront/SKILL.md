@@ -115,11 +115,20 @@ render ด้วย `<JsonLd data={...} />` (`src/components/seo/JsonLd.tsx`) �
 - `reviewRating` ใส่ได้เมื่อบทความให้คะแนนจริง และค่าต้องตรงกับที่แสดงบนหน้า
 - `author` ต้องเป็นบุคคลหรือองค์กรจริง (`authorName`)
 
+## Data Cache (Phase 9)
+
+- query ที่ใช้ร่วมหลายหน้า (หมวดหมู่, แบรนด์, แบรนด์ดัง, แท็กยอดนิยม, บทความแนะนำ/ยอดนิยม, `/api/recommendations`) ห่อด้วย `cachedQuery()` (`src/lib/data-cache.ts`) ผูก tag `categories`/`brands`/`tags`/`articles`/`products`
+- CMS แก้ข้อมูล → helper ใน `src/lib/revalidate.ts` เรียก `invalidateTags()` หมดอายุทันที; ค่า `revalidate` ของ cache เป็นแค่เพดาน (ยอดวิว, บทความตั้งเวลา)
+- `unstable_cache` เก็บเป็น JSON — `cachedQuery` แปลง ISO string กลับเป็น `Date` ให้แล้ว แต่ `Decimal`/`BigInt` ต้องแปลงเป็น string/number ก่อนคืนจาก query ที่ cache
+- ห้าม cache ผลค้นหา (key = ข้อความอิสระ) และข้อมูลรายบุคคล
+- Search modal (`SearchDialog`) โหลดผ่าน `next/dynamic` เมื่อเปิดเท่านั้น; ห้าม import อะไรจาก `src/components/admin/**` หรือ `@tiptap/*` ใน component หน้าบ้าน
+
 ## Sitemap & Robots
 
 - `src/app/sitemap.ts` — static pages + categories + brands + tags ที่มีบทความ + บทความที่ publish แล้ว; `revalidate = 3600`
 - เกิน ~45,000 URL ให้เปลี่ยนเป็น `generateSitemaps()` แบ่งตาม id ช่วงละ 40,000
 - `robots.ts` ต้อง disallow `/admin/`, `/go/`, `/api/`
+- URL ทั้งหมด (canonical, sitemap, robots, JSON-LD, OG) มาจาก `NEXT_PUBLIC_SITE_URL` ผ่าน `absoluteUrl()` — ค่านี้ถูกฝังตอน build และ `next.config.ts` ตรวจรูปแบบ (origin เท่านั้น)
 - ใส่ URL ของ tag ด้วย `tagPath()` (encode ภาษาไทยให้แล้ว)
 
 ## URL ภาษาไทย
@@ -132,7 +141,8 @@ render ด้วย `<JsonLd data={...} />` (`src/components/seo/JsonLd.tsx`) �
 ## รูปภาพ
 
 - ใช้ `next/image` ทุกจุด และกำหนดโดเมนรูปภายนอกใน `images.remotePatterns` ของ `next.config.ts`
-- รูป hero/cover ที่อยู่ above-the-fold: `priority` (หรือ `fetchPriority="high"`) และ `sizes` ที่ถูกต้อง
+- รูป hero/cover ที่อยู่ above-the-fold: `priority` (หรือ `fetchPriority="high"`) และ `sizes` ที่ถูกต้อง — **priority เฉพาะรูป LCP เดียวต่อหน้า** (hero, cover ของบทความ, banner แบรนด์, การ์ดใบแรกของ listing/catalog) ห้ามใส่ทุกการ์ด
+- `sizes` ต้องมีเพดานตามความกว้าง container (`max-w-7xl` = 1280px) เช่น `"(max-width: 640px) 50vw, (max-width: 1280px) 25vw, 320px"` — ไม่งั้นจอใหญ่จะโหลดรูปเกินขนาด
 - รูปในการ์ด: กำหนด `sizes` เช่น `"(max-width: 768px) 50vw, 25vw"` ห้ามปล่อย default `100vw`
 - กำหนด `width`/`height` หรือใช้ `fill` + container ที่มี aspect-ratio เพื่อกัน CLS
 - `alt` ภาษาไทยที่อธิบายภาพ (ใช้ `coverImageAlt` ถ้ามี)

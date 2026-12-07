@@ -15,6 +15,27 @@ export function normalizeKey(value: string): string {
     .replace(/[\s_\-./()]+/g, "");
 }
 
+// ---------------------------------------------------------------------------
+//  CSV / Formula Injection
+// ---------------------------------------------------------------------------
+
+/**
+ * เลขออเดอร์ต้องขึ้นต้นด้วยตัวอักษรหรือตัวเลข และไม่มีอักขระควบคุม
+ * (กันค่าแบบ "=HYPERLINK(...)" / "+cmd|..." ที่จะกลายเป็นสูตรเมื่อมีคน export ไปเปิดใน Excel)
+ */
+export const ORDER_ID_PATTERN = /^[\p{L}\p{N}][^\p{Cc}]*$/u;
+
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
+
+/**
+ * ทำให้ข้อความที่ขึ้นต้นด้วย = + - @ (tab, CR) ไม่ถูกตีความเป็นสูตร — เติม ' ด้านหน้า (OWASP CSV Injection)
+ * ตัวเลขล้วน (เช่น "-12.50") คงไว้ตามเดิม
+ */
+export function neutralizeFormula(value: string): string {
+  return FORMULA_PREFIX.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
+}
+
 const STATUS_ALIASES: Record<ConversionStatus, readonly string[]> = {
   PENDING: [
     "pending", "unpaid", "ordered", "processing", "inprogress", "inreview", "review", "tobevalidated",

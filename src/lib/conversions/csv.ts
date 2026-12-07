@@ -1,5 +1,13 @@
 import type { ConversionStatus, Platform } from "@/generated/prisma/enums";
-import { normalizeKey, normalizePlatform, normalizeStatus, parseDateTime, parseMoney } from "./normalize";
+import {
+  neutralizeFormula,
+  normalizeKey,
+  normalizePlatform,
+  normalizeStatus,
+  ORDER_ID_PATTERN,
+  parseDateTime,
+  parseMoney,
+} from "./normalize";
 import type { ConversionRecord, RowError } from "./types";
 
 /**
@@ -194,6 +202,7 @@ export function csvToConversionRecords(text: string, defaultPlatform: Platform):
 
     if (!orderId) return fail("ไม่มี Order ID");
     if (orderId.length > 128) return fail("Order ID ยาวเกิน 128 ตัวอักษร");
+    if (!ORDER_ID_PATTERN.test(orderId)) return fail("Order ID ต้องขึ้นต้นด้วยตัวอักษรหรือตัวเลข");
 
     const platformText = cell(cells, "platform");
     const platform = platformText ? normalizePlatform(platformText) : defaultPlatform;
@@ -221,7 +230,8 @@ export function csvToConversionRecords(text: string, defaultPlatform: Platform):
     const raw: Record<string, string> = {};
     headers.forEach((header, index) => {
       const value = (cells[index] ?? "").trim();
-      if (value) raw[header.trim().slice(0, 64)] = value.slice(0, 500);
+      // เก็บข้อมูลดิบไว้ตรวจสอบ — กันสูตร (=, +, -, @) ไว้ก่อน เผื่อมีการ export ภายหลัง
+      if (value) raw[neutralizeFormula(header.trim().slice(0, 64))] = neutralizeFormula(value.slice(0, 500));
     });
 
     parsed.push({
@@ -305,7 +315,8 @@ export const TEMPLATE_HEADERS = [
   "Complete Time",
 ] as const;
 
-function csvCell(value: string): string {
+function csvCell(raw: string): string {
+  const value = neutralizeFormula(raw);
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 

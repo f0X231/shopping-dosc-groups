@@ -1,6 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import type { ArticleType } from "@/generated/prisma/client";
+import { CACHE_TAGS, invalidateTags } from "@/lib/data-cache";
 import { articlePath, brandPath, categoryPath, tagPath } from "@/lib/seo";
 
 /** ข้อมูลที่ต้องใช้คำนวณหน้าที่ได้รับผลกระทบจากบทความหนึ่งชิ้น */
@@ -39,12 +40,16 @@ export function revalidateArticle(...infos: Array<ArticleRevalidateInfo | null>)
     info.tags.forEach(({ tag }) => paths.add(tagPath(tag.slug)));
   }
   paths.forEach((p) => revalidatePath(p));
+  // Data Cache: บทความยอดนิยม/ปักหมุด, แท็กยอดนิยม, คำแนะนำ — ต้องหมดอายุพร้อมหน้า ไม่งั้นหน้าที่ render ใหม่จะได้ข้อมูลเก่า
+  invalidateTags(CACHE_TAGS.articles, CACHE_TAGS.tags);
 }
 
 /** สินค้าเปลี่ยน (ราคา/ลิงก์/สถานะ) → ทุกหน้าบทความและหน้าแบรนด์ที่อาจแสดงสินค้านั้น */
 export function revalidateProducts(): void {
   revalidatePath("/shopping/[category]/[id]", "page");
   revalidatePath("/shopping/mall/[brand]", "page");
+  revalidatePath("/shopping/mall");
+  invalidateTags(CACHE_TAGS.products);
 }
 
 export function revalidateBrands(): void {
@@ -54,6 +59,7 @@ export function revalidateBrands(): void {
   revalidatePath("/shopping/coupon");
   revalidatePath("/shopping/[category]/[id]", "page");
   revalidatePath("/sitemap.xml");
+  invalidateTags(CACHE_TAGS.brands, CACHE_TAGS.products);
 }
 
 export function revalidateCoupons(): void {

@@ -2,7 +2,7 @@
 
 > อัปเดตไฟล์นี้ทุกครั้งที่จบ task/Phase — ติ๊ก `[x]` เฉพาะสิ่งที่ตรวจสอบแล้วจริง (ดูกฎใน `CLAUDE.md`)
 
-**Phase ปัจจุบัน:** Phase 1–8 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ และทดสอบกับรายงาน/ลิงก์จริงของ Marketplace (ดูรายการ [ ] ด้านล่าง)
+**Phase ปัจจุบัน:** Phase 1–9 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ ทดสอบกับรายงาน/ลิงก์จริงของ Marketplace และ deploy จริง (ดูรายการ [ ] ด้านล่าง)
 
 ---
 
@@ -248,7 +248,53 @@
 
 ---
 
+## Phase 9: System Audit, Security Hardening & Performance Optimization ✅
+
+### Audit Report — สิ่งที่พบและแก้แล้ว
+
+**1. Security**
+- [x] `npm audit`: 5 → 3 รายการ — `npm audit fix` (non-breaking) แก้ `cross-spawn`, `minimatch`; เหลือ `effect` (high ×3) ผ่าน `prisma` → `@prisma/config` (CLI อ่าน config เท่านั้น ไม่อยู่ใน runtime/standalone bundle) — วิธีแก้ของ npm คือ downgrade Prisma 6 (breaking) จึงไม่ทำ
+- [x] Security headers ทุก path (`next.config.ts`): `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (ปิด camera/mic/geolocation/payment/usb/bluetooth/serial/browsing-topics), CSP `frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `Cross-Origin-Opener-Policy: same-origin`, HSTS 2 ปี (เฉพาะเมื่อ `NEXT_PUBLIC_SITE_URL` เป็น https)
+- [x] ข้อมูลรั่ว — **พบ:** `getCustomerProfile()` คืน `passwordHash` + `googleId` ไปถึงหน้าโปรไฟล์ (Server Component ไม่ส่งถึง browser แต่เสี่ยงหลุดเมื่อแก้โค้ด) → คืน `hasPassword`/`hasGoogle` แทน; `/api/recommendations` คืน `description` (Text ยาว) → ตัดออก; ตรวจทุก route handler/action แล้วไม่มี `passwordHash`, อีเมลลูกค้า หรือ `rawPayload` ใน response
+- [x] Server Actions 34 ตัว: 28 ตัวเรียก `requireRole()`/`getCurrentCustomer()` ก่อน parse/DB ทุกตัว; 6 ตัวที่เปิดสาธารณะคือ login/register/logout/Google ตามหน้าที่ — ทดสอบยิง `Next-Action` โดยไม่มี session → 307 ไป login
+- [x] Origin check — **พบ:** `Origin: null` (iframe sandbox / redirect ข้ามโดเมน) ทำให้ `new URL("null")` throw → 500 และ proxy ที่ส่ง `X-Forwarded-Host` ถูกปฏิเสธ → รวมเป็น `isSameOriginRequest()` (`src/lib/request-origin.ts`) ใช้ใน upload / import CSV / sync-preferences: `null`/ต่างโดเมน = 403, proxy = ผ่าน
+- [x] CSV Formula Injection: `externalOrderId` ต้องขึ้นต้นด้วยตัวอักษร/ตัวเลข (CSV + webhook), `neutralizeFormula()` เติม `'` ให้ค่าที่ขึ้นต้นด้วย `= + - @` tab/CR ใน `rawPayload` จาก CSV และทุก cell ที่ export (template)
+- [x] Tiptap renderer: ลิงก์ภายในใช้ `isSafeInternalPath()` (กัน `//evil.com`, `/\evil.com`), รูปที่ host ไม่อยู่ใน whitelist ถูกข้าม (เดิม `next/image` throw ทั้งหน้า), regex YouTube ไม่รับ `evilyoutube.com`, iframe มี `sandbox` + `referrerPolicy`
+- [x] `/go`: ตรวจ `affiliateUrl` ซ้ำด้วย `isHttpUrl()` ก่อน redirect (กัน `javascript:` / ข้อมูลที่แก้ตรงใน DB); **พบ:** fallback สร้างจาก `request.url` → บน standalone ได้ `http://0.0.0.0:PORT` → ใช้ `absoluteUrl()` จาก `NEXT_PUBLIC_SITE_URL`
+
+**2. Server & Database**
+- [x] หน้า list ทุกหน้าไม่ select `content` (ตรวจ `articleCardSelect`, admin list, sitemap, search) — เหลือที่เดียวคือหน้าบทความ/แก้ไขบทความ
+- [x] Index ตรวจกับ `where`/`orderBy` จริง — เพิ่ม migration `add_audit_indexes`: `articles(updated_at DESC)`, `products(updated_at DESC)` (admin list), `affiliate_conversions(ordered_at DESC)`, `(platform, ordered_at DESC)` (`/admin/conversions`), `(click_log_id)` (FK)
+- [x] Data Cache (`src/lib/data-cache.ts`): หมวดหมู่, แบรนด์ทั้งหมด, แบรนด์ดัง, แท็กยอดนิยม, บทความแนะนำ/ยอดนิยม, คำแนะนำตามหมวด — ผูก tag และ `invalidateTags()` จาก helper ใน `src/lib/revalidate.ts` (ทดสอบ: แก้ชื่อแบรนด์ตรงใน DB → หน้ายังแสดงชื่อเดิม (cache hit); เรียก action `toggleProductActive` → อัปเดตทันที)
+- [x] `output: "standalone"`, `compress: true`, `poweredByHeader: false` — standalone 70MB (เทียบ `node_modules` 865MB); `postbuild` คัดลอก `public/` + `.next/static`; `npm run start` ใช้ `scripts/start-standalone.mjs` (โหลด `.env*`, ตั้ง `AUTH_URL`, แปลง `UPLOAD_DIR` เป็น absolute)
+- [x] **พบ (เกิดจาก standalone):** `UPLOAD_DIR` relative ชี้เข้า `.next/standalone` (รูปหายทุก build) และ callback ของ Auth.js เป็น `0.0.0.0` → แก้ใน launcher แล้ว ทดสอบอัปโหลด + login ลูกค้าบน standalone ผ่าน
+
+**3. Client bundle & รูปภาพ**
+- [x] ไม่มี chunk ของ Tiptap/ProseMirror หรือ component admin ใน client-reference-manifest ของหน้าบ้านทั้ง 19 หน้า (ตรวจวิธีเดียวกันกับหน้า admin แล้วเจอ — ยืนยันว่าวิธีตรวจใช้ได้)
+- [x] `SearchDialog` โหลดด้วย `next/dynamic` (`ssr: false`) เฉพาะตอนเปิด + prefetch ตอน `pointerdown` — ไม่อยู่ใน initial chunks
+- [x] `priority` เฉพาะรูป LCP (hero, cover บทความ, banner แบรนด์, การ์ดใบแรกของ listing/catalog); `sizes` ทุกการ์ดมีเพดาน 1280px
+
+**4. ความถูกต้องของระบบ**
+- [x] `NEXT_PUBLIC_SITE_URL` ถูกตรวจตอน build (ต้องเป็น http(s) origin) — build ด้วย `https://shop.example.co.th`: canonical, `og:url`/`og:image`, JSON-LD, robots, sitemap 25 URL ใช้โดเมนนี้ทั้งหมด (localhost = 0), HSTS ถูกส่ง, fallback `/go` และ callback Auth.js ใช้โดเมนนี้
+- [x] Auth.js (cookie `customer.*`) กับ admin (`admin_session`) ไม่ปนกัน: cookie ลูกค้าเข้า `/admin` ไม่ได้, login ผิด → `/shopping/login?error=CredentialsSignin`, sync-preferences GET 200 เมื่อ login
+- [x] Sub-ID: `/go` สร้าง ClickLog + แนบ Sub-ID ปกติ; approve/delete conversion ผ่าน action ถูกต้อง (`settledAt`, log `manualChanges`), สถานะผิดถูกปฏิเสธ
+- [x] หน้าสาธารณะทั้งหมด 200, slug/page ผิด 404; ISR เดิมไม่เปลี่ยน (`/shopping` 5m, `/shopping/mall` 1h, บทความ ●)
+- [x] `npx prisma validate`, `npx tsc --noEmit`, `npm run lint` (0 warning), `npm run build` ผ่าน
+- [ ] ทดสอบ deploy จริงหลัง reverse proxy + TLS (Lighthouse / Core Web Vitals บนโดเมนจริง)
+- [ ] ตรวจ header/CSP ในเบราว์เซอร์ว่าไม่บล็อก embed YouTube และ Google Login
+
+---
+
 ## Known Issues
+
+- **Security headers:** CSP มีแค่ `frame-ancestors`/`base-uri`/`object-src` — ยังไม่มี `script-src` (ต้องใช้ nonce ซึ่งทำให้ทุกหน้าเป็น dynamic และเสีย ISR); HSTS ไม่มี `includeSubDomains`/`preload` (ไม่รู้ว่า subdomain อื่นของโดเมนรองรับ https หรือไม่)
+- **Standalone:** Next คัดลอก `.env` เข้า `.next/standalone/` → ห้ามเผยแพร่โฟลเดอร์นี้/ใส่ใน image สาธารณะ (บน production ให้ตั้ง env ผ่าน host แทนไฟล์)
+- `NEXT_PUBLIC_SITE_URL` ถูกฝังตอน build — เปลี่ยนโดเมนต้อง build ใหม่
+- Data Cache / ISR อยู่ใน `.next/cache` บน disk ของแต่ละ instance — รันหลาย instance แล้ว `invalidateTags()` มีผลเฉพาะ instance ที่รับ action (ต้องใช้ custom cache handler / Redis ถ้า scale ออก)
+- การเรียง "แนะนำ" ใน catalog (หลายเงื่อนไข) ใช้ index ไม่ได้ — พอสำหรับหลักพันสินค้า
+- `/api/views/[id]` ไม่มี rate limit (กันซ้ำด้วย `sessionStorage` ฝั่ง client เท่านั้น) — ยอดวิวปั่นได้ด้วย script
+- ผลค้นหา (ILIKE) ไม่ cache โดยตั้งใจ (key เป็นข้อความอิสระ) — พึ่ง `s-maxage=60` ของ `/api/search` ที่ CDN
+
 
 - **Sub-ID ขึ้นกับลิงก์ที่ใส่ในระบบ:** Shopee/Lazada จะนับ Sub-ID เฉพาะเมื่อ `affiliateUrl` เป็นลิงก์ที่ส่งต่อพารามิเตอร์ (`sub_id`/`aff_sub`) ไปยังระบบ Affiliate — short link บางแบบ (เช่น `s.shopee.co.th/...`) อาจทิ้ง query string ระหว่าง redirect; ต้องทดสอบกับบัญชี Affiliate จริง ถ้าไม่ผ่านให้ใช้ลิงก์เต็มหรือ Deep Link API ของแพลตฟอร์มแทน
 - `/go` สร้าง ClickLog ก่อน redirect → เพิ่ม latency 1 round-trip ของ DB (บทความที่ระบุ `?a=` อีก 1 query) แลกกับการได้ `clickLogId` ทันที
@@ -272,7 +318,7 @@
 - `Product.platform` เป็นค่าสรุปที่เปลี่ยนตามร้านที่ถูกที่สุด → unique `[platform, sku]` เดิมอาจชนได้ในกรณีหายาก (ข้อความแจ้งเตือนมีอยู่แล้ว) — ถ้าเกิดบ่อยควรย้าย unique ไปที่ `sku` อย่างเดียว
 - หน้า catalog / ค้นหา เป็น dynamic (query DB ทุก request) เหมือนหน้า listing อื่น
 
-- `npm audit` รายงาน high 3 รายการจาก `effect` (dependency ของ Prisma CLI ใช้เฉพาะตอน dev) — วิธีแก้ที่ npm เสนอคือ downgrade เป็น Prisma 6 จึงไม่ทำ; รอ Prisma ออก patch
+- `npm audit` รายงาน high 3 รายการจาก `effect` (dependency ของ Prisma CLI ผ่าน `@prisma/config` — ไม่อยู่ใน runtime) — วิธีแก้ที่ npm เสนอคือ downgrade เป็น Prisma 6 จึงไม่ทำ; รอ Prisma ออก patch (ตรวจซ้ำ 2026-12-07)
 - เลือก `typescript ~6.0` (ไม่ใช่ 7) เพราะ `typescript-eslint` รองรับ `<6.1`; เลือก `eslint 9` เพราะ `eslint-plugin-react` ยังไม่รองรับ ESLint 10
 - URL ที่ percent-encoding เสีย (เช่น `/shopping/tags/%ZZ`) ได้ 500 จาก Next.js เองก่อนถึงโค้ดเรา (เกิดทุก route) — ถ้าต้องการ 400 ต้องดักใน `proxy.ts` แบบครอบทุก path
 - หน้า listing (`all-latest`, `reviews`, `promotion`, หมวดหมู่, แท็ก) เป็น dynamic เพราะอ่าน `?page=` — query DB ทุก request; ถ้า traffic สูงให้พิจารณา `cacheComponents` / `"use cache"` หรือเปลี่ยนเป็น `/page/[n]`
@@ -289,6 +335,8 @@
 - ID ของ Article/Product อาจกระโดด (เช่น 1000002 → 1000004) เมื่อ transaction ถูก rollback — เป็นพฤติกรรมปกติของ PostgreSQL sequence
 
 ## Changelog
+
+- **2026-12-07** — Phase 9 เสร็จ (System Audit): security headers + HSTS, `npm audit fix` (5 → 3 เหลือ `effect` ของ Prisma CLI), ปิดช่องรั่ว `passwordHash`/`googleId` ในโปรไฟล์ลูกค้า, `isSameOriginRequest()` (แก้ 500 จาก `Origin: null`), CSV formula injection, sanitize URL ใน Tiptap renderer + `/go`, Data Cache (`cachedQuery` + `invalidateTags`), index จาก audit, standalone output + launcher (`AUTH_URL`, `UPLOAD_DIR`), SearchDialog แบบ dynamic, `priority`/`sizes` ของรูป, ตรวจ `NEXT_PUBLIC_SITE_URL` ตอน build; prisma validate/tsc/lint/build ผ่าน; ทดสอบบน standalone ผ่าน HTTP
 
 - **2026-12-07** — Phase 8 เสร็จ: AffiliateConversion + ConversionStatus, Multi-Partner foundation (ownerId, partnerShareRate + data migration), `/go` สร้าง ClickLog ก่อน redirect + แนบ Sub-ID ตามแพลตฟอร์ม, `ingestConversions()` (attribution + upsert idempotent), webhook `/api/webhooks/conversion`, นำเข้า CSV (column mapping ยืดหยุ่น) + Template, หน้า `/admin/conversions`, การ์ดรายได้ + Top 5 บน dashboard; tsc/lint/build ผ่าน; ทดสอบผ่าน HTTP
 

@@ -70,7 +70,7 @@ export default async function BrandPage({ params }: Props) {
       <header className="mb-10 overflow-hidden rounded-2xl border border-border">
         <div className="relative aspect-[4/1] min-h-28 bg-gradient-to-r from-primary/15 via-primary/5 to-muted">
           {brand.bannerUrl ? (
-            <Image src={brand.bannerUrl} alt={`แบนเนอร์ ${brand.name}`} fill priority sizes="100vw" className="object-cover" />
+            <Image src={brand.bannerUrl} alt={`แบนเนอร์ ${brand.name}`} fill priority sizes="(max-width: 1280px) 100vw, 1280px" className="object-cover" />
           ) : null}
         </div>
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">

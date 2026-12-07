@@ -1,7 +1,9 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import type { ArticleProductEntry } from "@/lib/queries/articles";
 import type { ProductCardData } from "@/lib/queries/products";
+import { isSafeInternalPath } from "@/lib/validations/common";
 import {
   type ArticleContent,
   type TiptapMark,
@@ -29,7 +31,7 @@ interface TiptapRendererProps extends RenderContext {
 
 function safeHref(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  if (value.startsWith("/") && !value.startsWith("//")) return value;
+  if (isSafeInternalPath(value)) return value;
   if (value.startsWith("#")) return value;
   try {
     const url = new URL(value);
@@ -39,10 +41,9 @@ function safeHref(value: unknown): string | null {
   }
 }
 
+/** ต้องผ่านรายการโดเมนเดียวกับ next/image — ไม่งั้นรูปจากโดเมนที่ถูกถอดออกภายหลังจะทำให้ทั้งหน้า error */
 function safeImageSrc(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  if (value.startsWith("/") && !value.startsWith("//")) return value;
-  return value.startsWith("https://") ? value : null;
+  return typeof value === "string" && isAllowedImageUrl(value) ? value : null;
 }
 
 function youtubeEmbedUrl(value: unknown): string | null {
@@ -51,7 +52,7 @@ function youtubeEmbedUrl(value: unknown): string | null {
     const url = new URL(value);
     let id: string | null = null;
     if (url.hostname === "youtu.be") id = url.pathname.slice(1);
-    else if (url.hostname.endsWith("youtube.com") || url.hostname.endsWith("youtube-nocookie.com")) {
+    else if (/^(?:[\w-]+\.)?youtube(?:-nocookie)?\.com$/.test(url.hostname)) {
       id = url.searchParams.get("v") ?? url.pathname.match(/\/(?:embed|shorts)\/([\w-]+)/)?.[1] ?? null;
     }
     return id && /^[\w-]{6,20}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
@@ -197,6 +198,9 @@ function renderNode(node: TiptapNode, ctx: RenderContext, key: string): ReactNod
             src={src}
             title="วิดีโอ YouTube"
             loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            // จำกัดสิทธิ์ iframe: เล่นวิดีโอ/เปิดหน้า YouTube ได้ แต่เปลี่ยนหน้าเว็บเราไม่ได้
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
             allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
             className="size-full"

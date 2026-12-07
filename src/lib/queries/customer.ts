@@ -1,4 +1,5 @@
 import "server-only";
+import { CACHE_TAGS, cachedQuery } from "@/lib/data-cache";
 import { prisma } from "@/lib/prisma";
 import { type ArticleCardData, articleCardSelect } from "@/lib/queries/articles";
 import { type ProductCardData, productCardSelect, sellableProductWhere, toProductCard } from "@/lib/queries/products";
@@ -33,11 +34,15 @@ export async function getCustomerPreferences(customerId: number): Promise<Custom
   };
 }
 
+/** โปรไฟล์ของลูกค้าเอง — ไม่คืน passwordHash/googleId ออกจากชั้น query (คืนแค่ boolean ที่หน้าใช้) */
 export async function getCustomerProfile(customerId: number) {
-  return prisma.customer.findUnique({
+  const row = await prisma.customer.findUnique({
     where: { id: customerId },
     select: { id: true, email: true, name: true, phone: true, avatarUrl: true, isSubscribed: true, passwordHash: true, googleId: true, createdAt: true },
   });
+  if (!row) return null;
+  const { passwordHash, googleId, ...profile } = row;
+  return { ...profile, hasPassword: passwordHash !== null, hasGoogle: googleId !== null };
 }
 
 /** สินค้าที่บันทึกไว้ (เฉพาะที่ยังขายอยู่) เรียงล่าสุดก่อน */
@@ -65,7 +70,8 @@ export interface Recommendations {
 }
 
 /** บทความ + สินค้าจากหมวดที่สนใจ (ลำดับหมวด = ลำดับความสนใจ) — ไม่มีหมวด = ยอดนิยม */
-export async function getRecommendations(categorySlugs: string[], limits = { articles: 6, products: 4 }): Promise<Recommendations> {
+async function loadRecommendations(categorySlugs: string[]): Promise<Recommendations> {
+  const limits = { articles: 6, products: 4 };
   const published = { published: true, publishedAt: { lte: new Date() } };
   const byCategory = categorySlugs.length > 0 ? { category: { slug: { in: categorySlugs } } } : {};
 
@@ -89,5 +95,18 @@ export async function getRecommendations(categorySlugs: string[], limits = { art
   const sorted = categorySlugs.length > 0
     ? [...articles].sort((a, b) => (rank.get(a.category.slug) ?? 99) - (rank.get(b.category.slug) ?? 99))
     : articles;
-  return { articles: sorted.slice(0, limits.articles), products: products.map(toProductCard) };
+  // การ์ดสินค้าในส่วนนี้ไม่แสดงรายละเอียด — ไม่ส่ง description (Text ยาว) ไปกับ JSON/RSC payload ของ client component
+  return {
+    articles: sorted.slice(0, limits.articles),
+    products: products.map((p) => ({ ...toProductCard(p), description: null })),
+  };
 }
+
+/**
+ * key = ชุดหมวด (validate แล้วกับ 12 หมวด, ≤ 3 หมวด → จำนวน entry จำกัด) — ไม่ขึ้นกับตัวบุคคล
+ * cache ฝั่ง server ด้วย เพราะ shared host มักไม่มี CDN หน้า /api/recommendations
+ */
+export const getRecommendations = cachedQuery(loadRecommendations, "recommendations", {
+  tags: [CACHE_TAGS.articles, CACHE_TAGS.products],
+  revalidate: 300,
+});

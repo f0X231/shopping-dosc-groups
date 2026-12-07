@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, LayoutGrid, Search, TicketPercent, UserRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { CustomerAvatar } from "@/components/personalization/AccountMenu";
-import { SearchDialog } from "@/components/search/SearchDialog";
 import { cn } from "@/lib/utils";
+
+// Search modal (+ InstantSearch) โหลดเมื่อผู้ใช้แตะปุ่มค้นหาครั้งแรกเท่านั้น — ไม่อยู่ใน JS ตั้งต้นของทุกหน้า
+const loadSearchDialog = () => import("@/components/search/SearchDialog").then((m) => m.SearchDialog);
+const SearchDialog = dynamic(loadSearchDialog, { ssr: false });
 
 const LINKS = [
   { href: "/shopping", label: "หน้าแรก", icon: Home, exact: true },
@@ -56,6 +60,8 @@ export function MobileBottomNav() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
+            // เริ่มโหลด chunk ตั้งแต่นิ้วแตะ (ก่อน click) ให้ modal เปิดเร็วขึ้น
+            onPointerDown={() => void loadSearchDialog()}
             aria-haspopup="dialog"
             className={cn(itemClass, searchOpen || pathname === "/shopping/search" ? "text-primary" : "text-muted-foreground")}
           >
@@ -80,7 +86,7 @@ export function MobileBottomNav() {
           </Link>
         </div>
       </nav>
-      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen ? <SearchDialog open onClose={() => setSearchOpen(false)} /> : null}
     </>
   );
 }

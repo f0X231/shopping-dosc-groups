@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { ArticleType, Prisma } from "@/generated/prisma/client";
+import { CACHE_TAGS, cachedQuery } from "@/lib/data-cache";
 import { prisma } from "@/lib/prisma";
 import { PAGE_SIZE, type Paginated, toPaginated } from "@/lib/pagination";
 import { type ProductCardData, productCardSelect, sellableProductWhere, toProductCard } from "@/lib/queries/products";
@@ -50,23 +51,36 @@ async function paginateArticles(
 // ---------------------------------------------------------------------------
 
 /** ฮิตติดเทรนด์ — บทความที่บรรณาธิการปักหมุด (isFeatured) */
-export const getFeaturedArticles = cache(async (limit = 5): Promise<ArticleCardData[]> =>
-  prisma.article.findMany({
-    where: { ...publishedWhere(), isFeatured: true },
-    select: articleCardSelect,
-    orderBy: latestOrder,
-    take: limit,
-  }),
+// revalidate 300 วิ = เพดานสำหรับยอดวิวและบทความที่ตั้งเวลาเผยแพร่ (แก้ใน CMS → invalidate ทันที)
+const ARTICLE_LIST_CACHE = { tags: [CACHE_TAGS.articles], revalidate: 300 } as const;
+
+export const getFeaturedArticles = cache(
+  cachedQuery(
+    async (limit: number = 5): Promise<ArticleCardData[]> =>
+      prisma.article.findMany({
+        where: { ...publishedWhere(), isFeatured: true },
+        select: articleCardSelect,
+        orderBy: latestOrder,
+        take: limit,
+      }),
+    "featured-articles",
+    ARTICLE_LIST_CACHE,
+  ),
 );
 
 /** ยอดนิยม — เรียงตามยอดวิว */
-export const getPopularArticles = cache(async (limit = 6): Promise<ArticleCardData[]> =>
-  prisma.article.findMany({
-    where: publishedWhere(),
-    select: articleCardSelect,
-    orderBy: [{ viewCount: "desc" }, { publishedAt: "desc" }],
-    take: limit,
-  }),
+export const getPopularArticles = cache(
+  cachedQuery(
+    async (limit: number = 6): Promise<ArticleCardData[]> =>
+      prisma.article.findMany({
+        where: publishedWhere(),
+        select: articleCardSelect,
+        orderBy: [{ viewCount: "desc" }, { publishedAt: "desc" }],
+        take: limit,
+      }),
+    "popular-articles",
+    ARTICLE_LIST_CACHE,
+  ),
 );
 
 export const getLatestArticles = cache(

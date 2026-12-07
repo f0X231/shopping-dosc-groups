@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { detectImageKind, isUploadPurpose, MAX_UPLOAD_BYTES, processImage } from "@/lib/media/image";
 import { createMediaKey, getStorage } from "@/lib/media/storage";
 import { can } from "@/lib/permissions";
+import { isSameOriginRequest } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +27,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!can(user.role, "uploadMedia")) return error("คุณไม่มีสิทธิ์อัปโหลดไฟล์", 403);
 
   // กัน CSRF: ต้องมาจากโดเมนเดียวกัน (cookie เป็น SameSite=lax อยู่แล้ว — ชั้นนี้กันซ้ำ)
-  const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) return error("ไม่อนุญาต", 403);
+  if (!isSameOriginRequest(request)) return error("ไม่อนุญาต", 403);
 
   // ตัดทิ้งเร็วก่อนอ่าน body ถ้าใหญ่เกิน (เผื่อ overhead ของ multipart 64KB)
   const contentLength = Number(request.headers.get("content-length") ?? 0);

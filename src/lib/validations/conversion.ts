@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ConversionStatus } from "@/generated/prisma/enums";
-import { normalizePlatform, normalizeStatus, parseDateTime, parseMoney } from "@/lib/conversions/normalize";
+import { normalizePlatform, normalizeStatus, ORDER_ID_PATTERN, parseDateTime, parseMoney } from "@/lib/conversions/normalize";
 import type { ConversionRecord, RowError } from "@/lib/conversions/types";
 import { PLATFORMS } from "./product";
 
@@ -50,7 +50,7 @@ const webhookItemSchema = z.object({
     if (!platform) ctx.addIssue({ code: "custom", message: `ไม่รู้จักแพลตฟอร์ม "${v}"` });
     return platform ?? "OTHER";
   }),
-  externalOrderId: scalar.transform(String).pipe(z.string().trim().min(1, "จำเป็นต้องระบุ").max(128)),
+  externalOrderId: scalar.transform(String).pipe(z.string().trim().min(1, "จำเป็นต้องระบุ").max(128).regex(ORDER_ID_PATTERN, "ต้องขึ้นต้นด้วยตัวอักษรหรือตัวเลข")),
   subId: z.string().max(255).optional(),
   clickLogId: scalar
     .transform(String)

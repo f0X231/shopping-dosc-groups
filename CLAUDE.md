@@ -82,6 +82,10 @@ src/app/
 
 - **Server Components เป็นค่าเริ่มต้น** ใส่ `'use client'` เฉพาะ component ที่ต้องใช้ state, effect, event handler หรือ browser API และทำให้ client component เล็กที่สุด (leaf)
 - **อ่านข้อมูล** ผ่านฟังก์ชันใน `src/lib/queries/*` (มี `import "server-only"`) ห้ามเรียก `prisma` ใน component โดยตรง
+  - query ที่หลายหน้าใช้ร่วมกันและเปลี่ยนไม่บ่อย ห่อด้วย `cachedQuery(fn, key, { tags, revalidate })` (`src/lib/data-cache.ts`) และให้ helper ใน `src/lib/revalidate.ts` เรียก `invalidateTags()` ของ tag นั้น — ห้าม cache query ที่ key มาจากข้อความอิสระของผู้ใช้ (คำค้นหา) หรือข้อมูลรายบุคคล
+  - หน้า list ห้าม select `content` / `description` ยาว ๆ; ข้อมูลลูกค้า/ทีมงานที่ส่งออกจาก server ห้ามมี `passwordHash`, `googleId`; `rawPayload` ของ conversion ใช้เฉพาะใน server
+- **Route Handler:** ห้ามสร้าง URL จาก `request.url` (standalone server เห็น host เป็น `0.0.0.0`) — ใช้ `absoluteUrl()` จาก `src/lib/seo.ts`; route ที่รับ POST จาก browser พร้อม cookie ต้องตรวจ `isSameOriginRequest()` (`src/lib/request-origin.ts`)
+- **URL จากผู้ใช้/DB** ที่จะใส่ใน `href`/redirect: ใช้ `isHttpUrl()` หรือ `isSafeInternalPath()` (`src/lib/validations/common.ts`) — ห้ามเขียน regex เอง
 - **เขียนข้อมูล** ผ่าน Server Actions ใน `src/actions/*.actions.ts` เท่านั้น ทุก action ต้อง:
   1. ตรวจสิทธิ์ก่อนด้วย `requireRole(CAN.xxx)` (`src/lib/auth.ts` + `src/lib/permissions.ts`) — ไม่มีข้อยกเว้น รวมถึง action ที่แค่อ่านข้อมูล; การเขียนข้อมูล Article/Product ต้องตั้ง `updatedById`
   2. validate input ด้วย zod schema จาก `src/lib/validations/*`
@@ -123,5 +127,6 @@ npm run dev                         # dev server
 npx prisma migrate dev --name <x>   # สร้าง + apply migration
 npx prisma db seed                  # seed (ใช้ tsx ตาม prisma.config.ts)
 npx prisma studio                   # ดูข้อมูล
+npm run build && npm run start      # production (standalone — ดู README "Deploy")
 bash scripts/scaffold.sh            # สร้างโครงไฟล์ที่ขาด (ไม่เขียนทับ)
 ```

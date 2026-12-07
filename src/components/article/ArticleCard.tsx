@@ -29,7 +29,7 @@ export function ArticleCard({ article, variant = "default", priority, headingLev
           alt={article.coverImageAlt ?? article.title}
           seed={article.category.slug}
           label={horizontal ? undefined : article.category.name}
-          sizes={horizontal ? "144px" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"}
+          sizes={horizontal ? "144px" : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 25vw, 320px"}
           priority={priority}
           className="transition-transform duration-300 group-hover:scale-[1.03]"
         />

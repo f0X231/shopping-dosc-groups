@@ -22,7 +22,7 @@ export default async function ProfilePage() {
           <CardTitle>ข้อมูลส่วนตัว</CardTitle>
           <p className="text-xs text-muted-foreground">
             อีเมล {profile.email} · สมาชิกตั้งแต่ {formatThaiDate(profile.createdAt)}
-            {profile.googleId ? " · เชื่อมต่อ Google แล้ว" : ""}
+            {profile.hasGoogle ? " · เชื่อมต่อ Google แล้ว" : ""}
           </p>
         </CardHeader>
         <CardContent>
@@ -31,10 +31,10 @@ export default async function ProfilePage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>{profile.passwordHash ? "เปลี่ยนรหัสผ่าน" : "ตั้งรหัสผ่าน"}</CardTitle>
+          <CardTitle>{profile.hasPassword ? "เปลี่ยนรหัสผ่าน" : "ตั้งรหัสผ่าน"}</CardTitle>
         </CardHeader>
         <CardContent>
-          <CustomerPasswordForm hasPassword={Boolean(profile.passwordHash)} />
+          <CustomerPasswordForm hasPassword={profile.hasPassword} />
         </CardContent>
       </Card>
     </div>

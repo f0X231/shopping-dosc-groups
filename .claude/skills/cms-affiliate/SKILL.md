@@ -88,7 +88,7 @@ export type ActionResult<T = void> =
 - error ทั้งหมดผ่าน `handleActionError()` (`src/lib/action-utils.ts`) — แปลง Prisma P2002/P2025/P2003 เป็นข้อความไทย, `ActionError` = ข้อความที่ตั้งใจให้แอดมินเห็น
 - ฟอร์มหลังบ้านเป็น client component ที่ถือ state เป็น object แล้วเรียก action ตรง (`useActionForm()`) — ยกเว้น login ที่ใช้ `useActionState` + FormData
 - ปุ่มในตาราง: `<RowAction action={deleteX.bind(null, id)} confirmMessage=… />`
-- revalidate ผ่าน helper ใน `src/lib/revalidate.ts` เท่านั้น (`revalidateArticle(before, after)`, `revalidateProducts()`, …)
+- revalidate ผ่าน helper ใน `src/lib/revalidate.ts` เท่านั้น (`revalidateArticle(before, after)`, `revalidateProducts()`, …) — helper เหล่านี้เรียก `invalidateTags()` ของ Data Cache (`src/lib/data-cache.ts`) ด้วย ถ้าเพิ่ม query ที่ cache ใหม่ ต้องเพิ่ม tag ที่ helper ที่เกี่ยวข้อง
 - ตาราง revalidate:
 
 | แก้อะไร | revalidate |
@@ -139,7 +139,9 @@ export type ActionResult<T = void> =
 
 ขั้นตอนของ upload: session + `can(uploadMedia)` → Origin ตรงกับ host → ≤ 5MB (ตรวจ `content-length` ก่อนอ่าน body) → magic bytes → sharp `rotate()` (ตาม EXIF) → ย่อด้านยาวตาม `purpose` (content 1600, cover 1920, product 1200, logo 512, banner 2400) → WebP q82 (ตัด EXIF/GPS ทิ้ง) → `uploads/YYYY/MM/<uuid>.webp`
 
-- **ห้ามเก็บไฟล์อัปโหลดใน `public/`** — `next start` เสิร์ฟเฉพาะไฟล์ใน `public/` ที่มีตอน build
+- **ห้ามเก็บไฟล์อัปโหลดใน `public/`** — production server (standalone) เสิร์ฟเฉพาะไฟล์ใน `public/` ที่คัดลอกไว้ตอน build
+- `UPLOAD_DIR` แบบ relative ถูกแปลงเป็น absolute จาก root โปรเจกต์โดย `scripts/start-standalone.mjs` (standalone server `chdir` เข้า `.next/standalone`)
+- Route handler ที่รับ POST พร้อม cookie (upload, import CSV, sync-preferences) ต้องผ่าน `isSameOriginRequest()` (`src/lib/request-origin.ts`) — Origin ว่าง = ผ่าน, `null`/ต่างโดเมน = 403
 - `UPLOAD_DIR` ต้องเป็น persistent disk บน production (container ที่ลบทิ้งทุก deploy = รูปหาย → ใช้ R2/S3)
 - path ภายในที่ `isAllowedImageUrl()` ยอมรับ: `/uploads/YYYY/MM/<uuid>.webp` และ `/images/...` เท่านั้น
 - ไม่มีตาราง Media / ไม่ลบไฟล์อัตโนมัติเมื่อเปลี่ยนรูป (ไฟล์เก่ายังอยู่ใน `UPLOAD_DIR`)
@@ -184,7 +186,8 @@ export type ActionResult<T = void> =
 - ใช้ `302` (ไม่ใช่ 301) เพื่อไม่ให้ browser cache และเปลี่ยนลิงก์ปลายทางได้ภายหลัง
 - ห้ามเก็บ IP ดิบ
 - กรอง bot ด้วยการไม่บันทึก log แต่ยัง redirect ตามปกติ
-- `affiliateUrl` ต้องผ่าน zod `.url()` และขึ้นต้นด้วย `https://` ตอนบันทึกจาก CMS
+- `affiliateUrl` ต้องผ่าน zod `.url()` และขึ้นต้นด้วย `https://` ตอนบันทึกจาก CMS — และ `/go` ตรวจซ้ำด้วย `isHttpUrl()` ก่อน redirect (ข้อมูลเก่า/แก้ตรงใน DB) ไม่ผ่าน → log + fallback
+- fallback ทุกกรณีคือ `absoluteUrl("/shopping/products")` — **ห้ามใช้ `request.url`** (standalone server เห็นเป็น `http://0.0.0.0:PORT`)
 
 ## Conversion Tracking (Phase 8)
 
@@ -212,3 +215,7 @@ export type ActionResult<T = void> =
 - Conversion Rate บน dashboard = ออเดอร์ (ไม่รวม REJECTED) ÷ ClickLog ทั้งหมด × 100
 
 Multi-Partner foundation: `Product.ownerId` / `Brand.ownerId` (สินค้าใหม่ = เจ้าของแบรนด์ ?? ADMIN หลัก — `resolveProductOwnerId()`), `User.partnerShareRate` (`Decimal(5,2)`, 0 = เว็บรับ 100%) — ยังไม่มี UI/การคำนวณส่วนแบ่ง
+
+### CSV / Formula Injection (Phase 9)
+- `externalOrderId` (CSV + webhook) ต้องตรง `ORDER_ID_PATTERN` (ขึ้นต้นด้วยตัวอักษร/ตัวเลข ไม่มีอักขระควบคุม)
+- ทุก cell ที่ส่งออกเป็น CSV และค่าใน `rawPayload` จาก CSV ผ่าน `neutralizeFormula()` (`src/lib/conversions/normalize.ts`) — ขึ้นต้นด้วย `= + - @` tab/CR → เติม `'` (ยกเว้นตัวเลขล้วน)

@@ -42,7 +42,7 @@ export function ProductCard({ product, articleId, rank, highlight, note, variant
           alt={product.name}
           seed={product.name}
           label={product.brand?.name}
-          sizes={inline ? "(max-width: 640px) 100vw, 224px" : "(max-width: 640px) 50vw, 25vw"}
+          sizes={inline ? "(max-width: 640px) 100vw, 224px" : "(max-width: 640px) 50vw, (max-width: 1280px) 25vw, 320px"}
           className="object-contain p-2"
         />
         <WishlistButton productId={product.id} productName={product.name} className="absolute top-2 right-2" />

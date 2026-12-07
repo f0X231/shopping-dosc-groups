@@ -6,6 +6,7 @@ import type { ImportResponse } from "@/lib/conversions/types";
 import { can } from "@/lib/permissions";
 import { revalidateConversions } from "@/lib/revalidate";
 import { importPlatformSchema } from "@/lib/validations/conversion";
+import { isSameOriginRequest } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ImportRes
   if (!can(user.role, "manageConversions")) return fail("คุณไม่มีสิทธิ์นำเข้ายอดขาย", 403);
 
   // กัน CSRF: ต้องมาจากโดเมนเดียวกัน
-  const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) return fail("ไม่อนุญาต", 403);
+  if (!isSameOriginRequest(request)) return fail("ไม่อนุญาต", 403);
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > MAX_CSV_BYTES + 64 * 1024) return fail("ไฟล์ใหญ่เกิน 5MB", 413);

@@ -43,7 +43,7 @@ export function ArticleListingPage({
       headerAction={headerAction}
     >
       <JsonLd data={collectionPageJsonLd({ name: title, description, path: basePath })} />
-      <ArticleGrid articles={data.items} priorityCount={4} emptyMessage={emptyMessage} />
+      <ArticleGrid articles={data.items} priorityCount={1} emptyMessage={emptyMessage} />
       <Pagination basePath={basePath} page={data.page} totalPages={data.totalPages} />
     </ListingLayout>
   );

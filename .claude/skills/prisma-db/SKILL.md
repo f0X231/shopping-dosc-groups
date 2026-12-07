@@ -47,6 +47,7 @@ description: กฎการออกแบบและแก้ไข Prisma sc
 4. เงินใช้ `Decimal` เสมอ ห้ามใช้ `Float`
 5. หลังแก้: `npx prisma validate` → `npx prisma format` → `npx prisma migrate dev --name <ชื่อที่สื่อความหมาย>` → `npx prisma generate`
 6. ห้ามแก้ไฟล์ migration ที่ถูก apply ไปแล้ว ให้สร้าง migration ใหม่แทน
+7. Index ที่เพิ่มจากการ audit (Phase 9, `add_audit_indexes`): `articles(updated_at DESC)` (admin list), `products(updated_at DESC)` (admin list), `affiliate_conversions(ordered_at DESC)` + `(platform, ordered_at DESC)` (`/admin/conversions`), `affiliate_conversions(click_log_id)` (FK lookup) — ตรวจด้วย `EXPLAIN` ก่อนเพิ่ม index ใหม่
 
 ## Article ID เริ่มที่ 1000000
 

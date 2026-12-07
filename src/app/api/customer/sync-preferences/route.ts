@@ -5,6 +5,7 @@ import { getCurrentCustomer } from "@/lib/customer-auth";
 import { prisma } from "@/lib/prisma";
 import { getCustomerPreferences } from "@/lib/queries/customer";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { isSameOriginRequest } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +37,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const customer = await getCurrentCustomer();
   if (!customer) return NextResponse.json({ error: "กรุณาเข้าสู่ระบบ" }, { status: 401, headers: NO_STORE });
 
-  const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) {
+  if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "ไม่อนุญาต" }, { status: 403, headers: NO_STORE });
   }
 

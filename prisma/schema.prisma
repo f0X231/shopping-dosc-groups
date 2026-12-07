@@ -189,6 +189,8 @@ model Article {
   @@index([brandId, published, publishedAt(sort: Desc)])
   // WRITER เห็นเฉพาะบทความของตัวเอง
   @@index([authorId, updatedAt(sort: Desc)])
+  // /admin/articles (EDITOR/ADMIN ไม่กรองผู้เขียน) เรียงแก้ไขล่าสุด
+  @@index([updatedAt(sort: Desc)])
   @@map("articles")
 }
 
@@ -272,6 +274,8 @@ model Product {
   // catalog: เรียง/กรองตามราคาเริ่มต้น
   @@index([isActive, price])
   @@index([ownerId])
+  // /admin/products เรียงแก้ไขล่าสุด
+  @@index([updatedAt(sort: Desc)])
   @@map("products")
 }
 
@@ -430,6 +434,11 @@ model AffiliateConversion {
   @@index([articleId])
   // Top 5 สินค้าทำรายได้ (groupBy productId)
   @@index([productId])
+  // /admin/conversions ไม่กรองสถานะ (เรียงวันสั่งซื้อ) และกรองแพลตฟอร์ม
+  @@index([orderedAt(sort: Desc)])
+  @@index([platform, orderedAt(sort: Desc)])
+  // FK: ลบ/ล้าง ClickLog เก่า → SET NULL ต้องหาแถวที่อ้างอิงด้วย index (PostgreSQL ไม่สร้าง index ให้ FK เอง)
+  @@index([clickLogId])
   @@map("affiliate_conversions")
 }
 

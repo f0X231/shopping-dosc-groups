@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { appendAffiliateSubId } from "@/lib/conversions/sub-id";
 import { prisma } from "@/lib/prisma";
+import { absoluteUrl, CATALOG_PATH } from "@/lib/seo";
+import { isHttpUrl } from "@/lib/validations/common";
 
 /**
  * GET /go/[productId]?a=[articleId]&offer=[offerId]
@@ -36,9 +38,11 @@ export async function GET(
 ): Promise<NextResponse> {
   const { productId: rawProductId } = await params;
   const productId = parsePositiveInt(rawProductId);
-  const fallback = new URL("/shopping/products", request.url);
+  // ห้ามใช้ request.url: บน standalone server host ของ request.url = host ที่ bind (http://0.0.0.0:PORT)
+  // ไม่ใช่โดเมนจริง (Next แปลง Location แบบ relative เป็น absolute ด้วย host เดียวกัน) → ใช้ NEXT_PUBLIC_SITE_URL
+  const fallback = absoluteUrl(CATALOG_PATH);
 
-  if (productId === null) return NextResponse.redirect(fallback, 302);
+  if (productId === null) return redirectTo(fallback);
 
   const requestedOfferId = parsePositiveInt(request.nextUrl.searchParams.get("offer"));
   const product = await prisma.product.findFirst({
@@ -54,7 +58,12 @@ export async function GET(
   });
 
   const offer = product?.offers.find((o) => o.id === requestedOfferId) ?? product?.offers[0];
-  if (!product || !offer) return NextResponse.redirect(fallback, 302);
+  if (!product || !offer) return redirectTo(fallback);
+  // ป้องกันชั้นที่ 2: CMS บังคับ https ตอนบันทึกแล้ว แต่ข้อมูลที่แก้ตรงใน DB อาจเป็น javascript:/data: ฯลฯ
+  if (!isHttpUrl(offer.affiliateUrl)) {
+    console.error(`[click-tracking] offer ${offer.id} has a non-http(s) affiliateUrl — refusing to redirect`);
+    return redirectTo(fallback);
+  }
 
   const userAgent = request.headers.get("user-agent")?.slice(0, 512) ?? null;
   // bot / link-preview ยัง redirect ตามปกติ แต่ไม่นับเป็นคลิก (และไม่มี Sub-ID)
@@ -96,10 +105,10 @@ export async function GET(
   return redirectTo(appendAffiliateSubId(offer.affiliateUrl, offer.platform, clickLogId, articleId));
 }
 
+/** 302 ไปยัง URL เต็ม (ร้านค้า หรือหน้าเว็บเรา) */
 function redirectTo(url: string): NextResponse {
-  const response = NextResponse.redirect(url, 302);
+  const response = new NextResponse(null, { status: 302, headers: { Location: url } });
   response.headers.set("Cache-Control", "no-store, max-age=0");
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
-  response.headers.set("Referrer-Policy", "no-referrer-when-downgrade");
   return response;
 }

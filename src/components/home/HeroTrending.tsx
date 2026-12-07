@@ -26,7 +26,7 @@ export function HeroTrending({ articles }: { articles: ArticleCardData[] }) {
               src={lead.coverImage}
               alt={lead.coverImageAlt ?? lead.title}
               seed={lead.category.slug}
-              sizes="(max-width: 1024px) 100vw, 60vw"
+              sizes="(max-width: 1024px) 100vw, (max-width: 1280px) 60vw, 768px"
               priority
               className="transition-transform duration-500 group-hover:scale-[1.03]"
             />

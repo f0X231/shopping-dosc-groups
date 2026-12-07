@@ -158,6 +158,27 @@ npm run dev
 
 เปิด http://localhost:3000/shopping (หน้าบ้าน) และ http://localhost:3000/admin (หลังบ้าน)
 
+## Deploy ขึ้น Production (Shared Host / Container)
+
+build แบบ `output: "standalone"` — ได้ `.next/standalone/` (server.js + node_modules เฉพาะที่ใช้จริง ~70MB แทน ~865MB) ใช้ RAM น้อยกว่า `next start`
+
+```bash
+# 1. ตั้ง env ของ production (ใน .env หรือ environment ของ host) — NEXT_PUBLIC_SITE_URL ต้องเป็นโดเมนจริง "ก่อน build"
+npm ci
+npx prisma migrate deploy        # ห้ามใช้ migrate dev / reset บน production
+npm run build                    # postbuild คัดลอก public/ และ .next/static เข้า .next/standalone ให้อัตโนมัติ
+npm run start                    # = node scripts/start-standalone.mjs (PORT=3000 ค่าเริ่มต้น)
+```
+
+| เรื่อง | รายละเอียด |
+|---|---|
+| `NEXT_PUBLIC_SITE_URL` | ถูกฝังตอน **build** (canonical, sitemap, robots, JSON-LD, OG, ลิงก์ fallback ของ `/go`) — เปลี่ยนโดเมน = ต้อง build ใหม่; ค่าผิดรูปแบบ (ไม่มี `https://` หรือมี path) build จะหยุดพร้อมข้อความ; เป็น `https://` → ส่ง HSTS อัตโนมัติ |
+| `AUTH_URL` | ไม่ตั้ง = ใช้ `NEXT_PUBLIC_SITE_URL` (ตั้งให้โดย `start-standalone.mjs`) — จำเป็นเพราะ standalone server มองเห็น URL ของ request เป็น `http://0.0.0.0:PORT` ทำให้ callback ของ Google Login ผิดโดเมน |
+| `UPLOAD_DIR` | relative path ถูกแปลงเป็น absolute จาก root ของโปรเจกต์ (standalone server `chdir` เข้า `.next/standalone` — ถ้าไม่แปลง รูปจะหายทุกครั้งที่ build) — บน container ให้ mount volume ไว้ที่โฟลเดอร์นี้ |
+| `.env` | `start-standalone.mjs` โหลด `.env.production.local` → `.env.local` → `.env.production` → `.env` (ค่าใน environment จริงมาก่อนเสมอ); **Next คัดลอก `.env` เข้า `.next/standalone/` ด้วย — ห้ามเผยแพร่โฟลเดอร์นี้หรือ build image ที่เปิดสาธารณะ** |
+| Reverse proxy | ส่ง `Host` หรือ `X-Forwarded-Host` เป็นโดเมนจริง (ใช้ตรวจ Origin ของการอัปโหลด/นำเข้า CSV/sync) และทำ TLS ที่ proxy |
+| Cache | ISR + Data Cache อยู่ใน `.next/cache` บน disk ของเครื่อง — รันหลาย instance แต่ละตัวมี cache ของตัวเอง (ดู Known Issues ใน `PROGRESS.md`) |
+
 ## การใช้งานระบบหลังบ้าน (/admin)
 
 1. ตั้ง `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SESSION_SECRET` ใน `.env` แล้วรัน `npx prisma db seed`
@@ -222,7 +243,9 @@ curl -X POST https://<เว็บ>/api/webhooks/conversion \
 | คำสั่ง | ใช้ทำอะไร |
 |---|---|
 | `npm run dev` | รัน development server |
-| `npm run build` | build สำหรับ production |
+| `npm run build` | build สำหรับ production (standalone + คัดลอก assets) |
+| `npm run start` | รัน production server แบบ standalone (ต้อง build ก่อน) |
+| `npm audit --omit=dev` | ตรวจช่องโหว่ dependency (ดูผลล่าสุดใน `PROGRESS.md`) |
 | `npm run lint` | ตรวจ lint |
 | `npx tsc --noEmit` | ตรวจ type |
 | `npx prisma studio` | เปิด GUI ดูและแก้ข้อมูล |
