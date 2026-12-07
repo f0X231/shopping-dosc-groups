@@ -2,6 +2,7 @@
 
 import { handleActionError, ok, parseId, validationError } from "@/lib/action-utils";
 import { requireRole } from "@/lib/auth";
+import { getMainAdminId } from "@/lib/owners";
 import { CAN } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidateBrands } from "@/lib/revalidate";
@@ -16,7 +17,8 @@ export async function createBrand(input: unknown): Promise<ActionResult<{ id: nu
   if (!parsed.success) return validationError(parsed.error);
 
   try {
-    const { id } = await prisma.brand.create({ data: parsed.data, select: { id: true } });
+    const ownerId = await getMainAdminId(prisma);
+    const { id } = await prisma.brand.create({ data: { ...parsed.data, ownerId }, select: { id: true } });
     revalidateBrands();
     return ok({ id });
   } catch (error) {

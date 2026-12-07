@@ -3,6 +3,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { ActionError, handleActionError, ok, parseId, validationError } from "@/lib/action-utils";
 import { requireRole } from "@/lib/auth";
+import { resolveProductOwnerId } from "@/lib/owners";
 import { CAN } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { recomputeProductSummary } from "@/lib/product-offers";
@@ -99,6 +100,7 @@ export async function createProduct(input: unknown): Promise<ActionResult<{ id: 
           priceUpdatedAt: new Date(),
           authorId: user.id,
           updatedById: user.id,
+          ownerId: await resolveProductOwnerId(tx, data.brandId),
         },
         select: { id: true },
       });

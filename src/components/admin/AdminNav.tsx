@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, KeyRound, LayoutDashboard, Package, Store, TicketPercent, Users } from "lucide-react";
+import { BadgeDollarSign, FileText, KeyRound, LayoutDashboard, Package, Store, TicketPercent, Users } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
 import { can, type Permission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,7 @@ const NAV: ReadonlyArray<{ href: string; label: string; icon: typeof FileText; p
   { href: "/admin/dashboard", label: "แดชบอร์ด", icon: LayoutDashboard, permission: "accessCms" },
   { href: "/admin/articles", label: "บทความ", icon: FileText, permission: "writeArticle" },
   { href: "/admin/products", label: "สินค้า", icon: Package, permission: "createProduct" },
+  { href: "/admin/conversions", label: "ยอดขาย", icon: BadgeDollarSign, permission: "manageConversions" },
   { href: "/admin/brands", label: "แบรนด์", icon: Store, permission: "manageBrands" },
   { href: "/admin/coupons", label: "คูปอง", icon: TicketPercent, permission: "manageCoupons" },
   { href: "/admin/users", label: "ทีมงาน", icon: Users, permission: "manageUsers" },

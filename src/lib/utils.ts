@@ -41,3 +41,30 @@ const thaiDateFormatter = new Intl.DateTimeFormat("th-TH", {
 export function formatThaiDate(date: Date | string): string {
   return thaiDateFormatter.format(typeof date === "string" ? new Date(date) : date);
 }
+
+const thaiDateTimeFormatter = new Intl.DateTimeFormat("th-TH", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Bangkok",
+});
+
+/** 7 ธ.ค. 2569 10:15 */
+export function formatThaiDateTime(date: Date | string): string {
+  return thaiDateTimeFormatter.format(typeof date === "string" ? new Date(date) : date);
+}
+
+const bahtFormatter = new Intl.NumberFormat("th-TH", {
+  style: "currency",
+  currency: "THB",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** ฿1,290.50 — ยอดเงินที่ต้องเห็นสตางค์ (ค่าคอมมิชชัน, ยอดขายในหลังบ้าน) */
+export function formatBaht(value: string | number): string {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? bahtFormatter.format(n) : "";
+}

@@ -1,4 +1,4 @@
-import type { ArticleType, DiscountType, Platform } from "@/generated/prisma/client";
+import type { ArticleType, ConversionStatus, DiscountType, Platform } from "@/generated/prisma/client";
 
 export const ARTICLE_TYPE_LABEL: Record<ArticleType, string> = {
   REVIEW: "รีวิว",
@@ -23,6 +23,12 @@ export const PLATFORM_BADGE_CLASS: Record<Platform, string> = {
   AMAZON: "bg-amber-50 text-amber-800 ring-amber-200",
   OFFICIAL_STORE: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   OTHER: "bg-muted text-muted-foreground ring-border",
+};
+
+export const CONVERSION_STATUS_LABEL: Record<ConversionStatus, string> = {
+  PENDING: "รอยืนยัน",
+  APPROVED: "อนุมัติแล้ว",
+  REJECTED: "ยกเลิก/ปฏิเสธ",
 };
 
 export const DISCOUNT_TYPE_LABEL: Record<DiscountType, string> = {

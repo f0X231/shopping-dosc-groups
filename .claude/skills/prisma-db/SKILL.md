@@ -26,7 +26,9 @@ description: กฎการออกแบบและแก้ไข Prisma sc
 - **ProductOffer** — ร้านค้าของสินค้า (หลายแพลตฟอร์ม): `platform`, `storeName?`, `price`, `originalPrice?`, `affiliateUrl`, `isActive`, `isBestPrice` (คำนวณ — มีได้ 1 ต่อสินค้า); แก้แบบ diff ตาม id (ห้ามลบทั้งหมดแล้วสร้างใหม่ — `ClickLog.offerId` จะหลุด)
 - **ArticleProduct** — join พร้อม `sortOrder` (อันดับ 1–10), `highlight`, `note`
 - **Coupon** — `@@unique([platform, code])`; หมดอายุดูจาก `expiresAt`
-- **ClickLog** — `BigInt` id, append-only; เก็บ `ipHash` เท่านั้น (ห้ามเก็บ IP ดิบ — PDPA); `offerId` = ร้านที่ถูกคลิก (SetNull)
+- **ClickLog** — `BigInt` id, append-only; เก็บ `ipHash` เท่านั้น (ห้ามเก็บ IP ดิบ — PDPA); `offerId` = ร้านที่ถูกคลิก (SetNull); id ถูกส่งไปเป็น Sub-ID ของลิงก์ร้าน
+- **AffiliateConversion** — ยอดขายจริง: `@@unique([platform, externalOrderId])`, `orderAmount`/`commissionAmount` `Decimal(12,2)`, `status` = `ConversionStatus` (`PENDING | APPROVED | REJECTED`), `rawPayload` JSONB; FK `clickLogId` (BigInt)/`productId`/`articleId`/`ownerId` ทั้งหมด `SetNull` (ลบคลิก/สินค้า/บทความแล้วยอดขายยังอยู่); เขียนผ่าน `ingestConversions()` เท่านั้น
+- **Multi-Partner** — `Product.ownerId`, `Brand.ownerId` → `User` (`ProductOwner`/`BrandOwner`, SetNull, มี index) ≠ `authorId`; `User.partnerShareRate Decimal(5,2) @default(0.00)`; ข้อมูลเดิมถูกผูกกับ ADMIN หลักใน migration และ `seed.ts` (`backfillOwners`) เติมให้ DB ใหม่
 - **User** — ทีมงาน CMS; `email` unique (เก็บตัวพิมพ์เล็ก), `passwordHash` (scrypt — `src/lib/password.ts`), `role` = `ADMIN | EDITOR | WRITER`, `isActive`, `lastLoginAt`
 - **Audit trail** — `Article` และ `Product` มี `authorId` / `updatedById` → `User` (`onDelete: SetNull`) ใช้ relation name `ArticleAuthor`/`ArticleUpdatedBy`/`ProductAuthor`/`ProductUpdatedBy`
 - ห้ามลบ User ที่เคยเขียนบทความ ให้ตั้ง `isActive = false` แทน (เก็บประวัติไว้)

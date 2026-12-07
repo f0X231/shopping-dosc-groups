@@ -2,7 +2,7 @@
 
 > อัปเดตไฟล์นี้ทุกครั้งที่จบ task/Phase — ติ๊ก `[x]` เฉพาะสิ่งที่ตรวจสอบแล้วจริง (ดูกฎใน `CLAUDE.md`)
 
-**Phase ปัจจุบัน:** Phase 1–7 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ (ดูรายการ [ ] ด้านล่าง)
+**Phase ปัจจุบัน:** Phase 1–8 เสร็จ — เหลืองานตรวจในเบราว์เซอร์ และทดสอบกับรายงาน/ลิงก์จริงของ Marketplace (ดูรายการ [ ] ด้านล่าง)
 
 ---
 
@@ -209,9 +209,54 @@
 2. (ไม่บังคับ) ตั้ง `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` และเพิ่ม redirect URI `<เว็บ>/api/auth/callback/google`
 3. เปิด `/shopping/register` สมัครสมาชิก → ระบบพาไปเลือกหมวดที่สนใจ
 
+## Phase 8: Affiliate Conversion Tracking (Sub-ID, CSV Import & Webhook) + Multi-Partner Foundation ✅
+
+**Schema** — migration `add_conversion_tracking_and_owner_foundation`
+- [x] `AffiliateConversion` + enum `ConversionStatus` (`PENDING`/`APPROVED`/`REJECTED`): unique `[platform, externalOrderId]`, index `[status, orderedAt]`, `[articleId]`, `[productId]`; FK คลิก/สินค้า/บทความ/เจ้าของ เป็น `SetNull`
+- [x] Multi-Partner: `Product.ownerId`, `Brand.ownerId` (nullable, index) + `User.partnerShareRate Decimal(5,2) @default(0.00)`
+- [x] Data migration ใน SQL: สินค้า 5/5 และแบรนด์ 3/3 ผูกกับ ADMIN หลัก (ตรวจแล้ว); `seed.ts` มี `backfillOwners()` สำหรับ DB ใหม่ที่ migrate ก่อนมี ADMIN
+- [x] สินค้าใหม่ → เจ้าของแบรนด์ ?? ADMIN หลัก (`resolveProductOwnerId`), แบรนด์ใหม่ → ADMIN หลัก
+
+**`/go/[productId]` + Sub-ID**
+- [x] สร้าง ClickLog **ก่อน** redirect (เลิกใช้ `after()`) — bot ยังกรองเหมือนเดิม (ไม่ log, ไม่มี Sub-ID), log ล้มเหลว → redirect ต่อโดยไม่มี Sub-ID
+- [x] `appendAffiliateSubId()` — Shopee `sub_id`, Lazada `aff_sub` + `aff_sub2`, TikTok/อื่น ๆ `sub_id` + `utm_content` รูปแบบ `c{clickLogId}-a{articleId}`; คง query string/hash เดิม, URL ผิดรูปแบบ → คืนค่าเดิม
+- [x] คง 302 + `Cache-Control: no-store` + `X-Robots-Tag: noindex, nofollow`
+
+**นำเข้ายอดขาย**
+- [x] `ingestConversions()` ใช้ร่วมกันทั้ง CSV/webhook: attribution แบบ batch (ClickLog → สินค้า/บทความ/owner), upsert idempotent, ไม่ย้อน APPROVED/REJECTED → PENDING, รองรับ clawback APPROVED → REJECTED
+- [x] `POST /api/webhooks/conversion` — `x-webhook-secret` (constant-time), ไม่ตั้ง secret → 503, body ≤ 1MB / ≤ 500 รายการ, ชื่อ field หลายแบบ, ผิดบางรายการ → 200 + `errors`, ผิดทั้งหมด → 422
+- [x] `POST /api/admin/conversions/import` (ADMIN/EDITOR) — Column Mapping ยืดหยุ่น (อังกฤษ/ไทย, Sub_id1–5, aff_sub), CSV parser RFC 4180 + BOM + `;`/tab, รวมแถวรายสินค้าเป็นออเดอร์, วันเวลาไทย/พ.ศ., ≤ 5MB, UTF-8 เท่านั้น, สรุป ใหม่/อัปเดต/ไม่เปลี่ยน/ผูกคลิกได้/แถวผิด
+- [x] `GET /api/admin/conversions/template` — ไฟล์ตัวอย่างที่ใช้คลิกจริงล่าสุดเป็น Sub-ID (นำเข้าแล้วผูกกับบทความทันที)
+- [x] Server Actions `updateConversionStatus` / `deleteConversion` (`requireRole(CAN.manageConversions)`, ประวัติใน `rawPayload.manualChanges`)
+- นำเข้า CSV ผ่าน route handler (ไม่ใช่ Server Action) เพราะไฟล์ ≤ 5MB เกิน body limit 1MB ของ Server Action และต้องตรวจขนาดก่อนอ่าน body
+
+**หลังบ้าน**
+- [x] สิทธิ์ใหม่ `CAN.manageConversions` (ADMIN/EDITOR) + เมนู "ยอดขาย"
+- [x] `/admin/conversions` — ฟอร์มนำเข้า + ปุ่ม Template, การ์ดยอดตามสถานะ, กรองสถานะ/แพลตฟอร์ม, ที่มา (บทความ/สินค้า/เวลาคลิก), อนุมัติ/ยกเลิก/ลบ, การ์ดบนมือถือ + ตารางบน md
+- [x] `/admin/dashboard` — GMV, คอมมิชชันอนุมัติแล้ว, คอมมิชชันรอยืนยัน, Conversion Rate, Top 5 บทความทำเงิน, Top 5 สินค้าทำรายได้ (groupBy ใน DB) — แสดงเฉพาะ ADMIN/EDITOR
+
+**Verification**
+- [x] `npx prisma validate`, `npx prisma generate`, `npx prisma db seed` (รันซ้ำได้), `npx tsc --noEmit`, `npm run lint`, `npm run build` ผ่าน (ไม่มี warning)
+- [x] Unit (tsx): build/parse Sub-ID (ตัวพิมพ์ใหญ่, ตัวคั่น `----`, ค่าเกิน BigInt, `c0`), append URL 3 แพลตฟอร์ม, วันเวลา (ISO/พ.ศ./ไม่มี timezone/ค่าผิด), สถานะ, เงิน, CSV แบบ Shopee รายสินค้า + Lazada `;`
+- [x] ทดสอบผ่าน HTTP จริง (`npm run start`): `/go` ปกติ/bot/บทความปลอม/Shopee/Lazada/TikTok + ClickLog ถูกสร้าง; webhook 401 (ไม่มี/ผิด secret), 400 JSON เสีย, สร้าง, ส่งซ้ำ = unchanged, PENDING → APPROVED, รายงานเก่า PENDING ไม่ย้อนสถานะ, batch ปนรายการผิด, 422; import: 401/403 WRITER/200 ADMIN, นำเข้าซ้ำ = unchanged, ไฟล์ Shopee รายสินค้า (รวมยอด, ไม่นับรายการยกเลิก), clawback ผ่าน CSV, UTF-16 → 415, ไม่มีคอลัมน์ → 422, ไฟล์ไม่ใช่ CSV → 415, ข้าม origin → 403; template 401/403/200; หน้า conversions (anon → login, WRITER → denied, ADMIN 200, ตัวกรองค่าผิด 200); dashboard ADMIN เห็นการ์ดรายได้, WRITER ไม่เห็น — ลบข้อมูลทดสอบแล้ว
+- [ ] ทดสอบในเบราว์เซอร์จริง: ฟอร์มอัปโหลด CSV + สรุปผล, ปุ่มอนุมัติ/ยกเลิก/ลบ (Server Action — ยังไม่ได้เรียกผ่าน UI), ดาวน์โหลด Template ใน Safari/มือถือ
+- [ ] ทดสอบกับของจริง: รายงาน CSV ตัวจริงจาก Shopee/Lazada/TikTok Affiliate (ชื่อคอลัมน์/รูปแบบวันที่จริง) และยืนยันว่าลิงก์ Affiliate ของแต่ละแพลตฟอร์มส่งต่อ `sub_id`/`aff_sub` ไปถึงรายงาน
+
+### ใช้งาน Conversion Tracking
+1. ตั้ง `CONVERSION_WEBHOOK_SECRET` ใน `.env` (`openssl rand -hex 32`) — ผมสร้างค่าสุ่มใส่ `.env` ในเครื่องให้แล้ว
+2. `/admin/conversions` → **ไฟล์ตัวอย่าง CSV (Template)** → นำเข้าไฟล์นั้นเพื่อดูการผูกกับบทความ/สินค้า แล้วลบออเดอร์ตัวอย่างทิ้ง
+
 ---
 
 ## Known Issues
+
+- **Sub-ID ขึ้นกับลิงก์ที่ใส่ในระบบ:** Shopee/Lazada จะนับ Sub-ID เฉพาะเมื่อ `affiliateUrl` เป็นลิงก์ที่ส่งต่อพารามิเตอร์ (`sub_id`/`aff_sub`) ไปยังระบบ Affiliate — short link บางแบบ (เช่น `s.shopee.co.th/...`) อาจทิ้ง query string ระหว่าง redirect; ต้องทดสอบกับบัญชี Affiliate จริง ถ้าไม่ผ่านให้ใช้ลิงก์เต็มหรือ Deep Link API ของแพลตฟอร์มแทน
+- `/go` สร้าง ClickLog ก่อน redirect → เพิ่ม latency 1 round-trip ของ DB (บทความที่ระบุ `?a=` อีก 1 query) แลกกับการได้ `clickLogId` ทันที
+- Conversion Rate = ออเดอร์ (ไม่รวมยกเลิก) ÷ คลิกทั้งหมดตลอดเวลา (ไม่จำกัดช่วงเวลา และนับออเดอร์ที่ไม่มี Sub-ID ด้วย) — อาจเกิน 100% ถ้ามีออเดอร์จากคลิกเดียวหลายรายการ; ยังไม่มีตัวเลือกช่วงวันที่บน dashboard
+- รายงานแบบรายสินค้า: ใช้คอลัมน์ค่าคอมมิชชันรายแถวแล้วรวม — ถ้าไฟล์มีแต่คอลัมน์ "ยอดรวมทั้งออเดอร์" ซ้ำทุกแถว ยอดจะถูกนับซ้ำ (ตรวจกับไฟล์จริงก่อนใช้)
+- ไฟล์ CSV ต้องเป็น UTF-8 (Excel: Save As → CSV UTF-8); ไม่รองรับ .xlsx
+- Multi-Partner: มีแค่ฟิลด์ `ownerId`/`partnerShareRate` — ยังไม่มี role Partner, UI ตั้งเจ้าของ/ส่วนแบ่ง หรือรายงานส่วนแบ่ง
+- `npx prisma db seed` (demo) ลบแล้วสร้าง ProductOffer ใหม่ → `ClickLog.offerId` ของคลิกเดิมกลายเป็น null (พฤติกรรมเดิมของ seed — เฉพาะข้อมูล demo ใน dev)
 
 - Rate limit (login ลูกค้า, สมัคร, sync-preferences) อยู่ใน memory ของ process — ไม่แชร์ข้าม instance; ถ้า scale ออกให้ย้ายไป Redis
 - `sendBeacon` ไม่รู้ผลลัพธ์: ถ้า server ตอบ 429/ผิดพลาดตอนปิดแท็บ คะแนนรอบนั้นหายได้ (กันไว้แล้วด้วยการส่งเฉพาะเมื่อพ้น 30 วิ) — ยอมรับได้เพราะเป็นคะแนนโดยประมาณ
@@ -244,6 +289,8 @@
 - ID ของ Article/Product อาจกระโดด (เช่น 1000002 → 1000004) เมื่อ transaction ถูก rollback — เป็นพฤติกรรมปกติของ PostgreSQL sequence
 
 ## Changelog
+
+- **2026-12-07** — Phase 8 เสร็จ: AffiliateConversion + ConversionStatus, Multi-Partner foundation (ownerId, partnerShareRate + data migration), `/go` สร้าง ClickLog ก่อน redirect + แนบ Sub-ID ตามแพลตฟอร์ม, `ingestConversions()` (attribution + upsert idempotent), webhook `/api/webhooks/conversion`, นำเข้า CSV (column mapping ยืดหยุ่น) + Template, หน้า `/admin/conversions`, การ์ดรายได้ + Top 5 บน dashboard; tsc/lint/build ผ่าน; ทดสอบผ่าน HTTP
 
 - **2026-11-29** — Phase 7 เสร็จ: สมาชิกลูกค้าด้วย Auth.js v5 (Credentials + โครง Google) แยกจาก admin, หน้าบัญชี (โปรไฟล์/ความสนใจ/wishlist), ปุ่มหัวใจ + ติดตามแท็ก, Smart Personalization (localStorage + batch sync + cold-start hydration + rate limit), "แนะนำสำหรับคุณ"; tsc/lint/build ผ่าน; ทดสอบผ่าน HTTP
 

@@ -30,6 +30,7 @@ description: กฎการสร้างระบบหลังบ้าน 
 | `manageProducts` แก้ราคา/ลิงก์, ปิด, ลบสินค้า | ❌ | ✅ | ✅ |
 | `manageBrands` / `manageCoupons` | ❌ | ✅ | ✅ |
 | `uploadMedia` อัปโหลดรูป | ✅ | ✅ | ✅ |
+| `manageConversions` `/admin/conversions`, นำเข้า CSV, ตัวเลขรายได้บน dashboard | ❌ | ✅ | ✅ |
 | `manageUsers` `/admin/users` | ❌ | ❌ | ✅ |
 
 กฎของ WRITER (บังคับใน `applyRoleRules()` ของ `article.actions.ts` ไม่ใช่แค่ซ่อนปุ่ม):
@@ -105,7 +106,8 @@ export type ActionResult<T = void> =
 
 | Route | หน้าที่ |
 |---|---|
-| `/admin/dashboard` | จำนวนบทความ, ยอดวิวรวม, คลิกรวม/7 วัน, Top 5 สินค้าตามคลิก, Top 5 บทความตามวิว, คูปองใกล้หมดอายุ |
+| `/admin/dashboard` | (manageConversions) GMV, คอมมิชชันอนุมัติ/รอยืนยัน, Conversion Rate, Top 5 บทความ/สินค้าตามคอมมิชชัน + (ทุก role) จำนวนบทความ, ยอดวิวรวม, คลิกรวม/7 วัน, Top 5 สินค้าตามคลิก, Top 5 บทความตามวิว, คูปองใกล้หมดอายุ |
+| `/admin/conversions` | ออเดอร์จริง กรองสถานะ/แพลตฟอร์ม (chip ลิงก์), ที่มา (บทความ/สินค้า/เวลาคลิก), ฟอร์มนำเข้า CSV + ปุ่ม Template, อนุมัติ/ยกเลิก/ลบด้วยมือ |
 | `/admin/articles` | ตารางพร้อมกรองตาม type/หมวด/สถานะ, ค้นหา title, แบ่งหน้า |
 | `/admin/articles/new` · `[id]/edit` | `ArticleForm` = ข้อมูลหลัก + SEO + Tiptap + แผง "สินค้าในบทความ" (อันดับตามการ์ดใน editor, กรอก highlight/note) + แท็ก |
 | `/admin/products` | คลังสินค้า, แสดงราคาเริ่มต้น + จำนวนร้าน, `clickCount` และจำนวนบทความที่ใช้; ฟอร์มมีส่วน "ร้านค้า / ราคา" เพิ่ม/ลบ/แก้ได้หลายร้าน (สูงสุด 10) พร้อมป้าย "ถูกที่สุด" |
@@ -172,14 +174,41 @@ export type ActionResult<T = void> =
 ลำดับการทำงาน (ห้ามสลับ):
 1. ตรวจ `productId` เป็นจำนวนเต็มบวกในช่วง Int32 ไม่ใช่ → redirect `/shopping/products`
 2. หา product ที่ `isActive: true` พร้อม offer ที่เปิดอยู่ → เลือก `?offer=` ถ้าเป็นของสินค้านี้ ไม่งั้นใช้ร้านที่ถูกที่สุด; ไม่มีร้านเลย → redirect `/shopping/products`
-3. อ่าน `?a=articleId` (optional, ตรวจรูปแบบเหมือนกัน) — บันทึก `offerId` ลง ClickLog ด้วย
-4. เก็บค่าจาก header **ก่อน** เรียก `after()` ได้แก่ IP แรกของ `x-forwarded-for` → hash ด้วย SHA-256 + `CLICK_IP_SALT`, user-agent (≤512), referer (≤1024), country
-5. `after()` ทำ `$transaction([clickLog.create, product.update({ clickCount: { increment: 1 } })])` ถ้า articleId ไม่มีจริงให้ใส่เป็น null และ catch error ทุกตัว (การ log ล้มเหลวต้องไม่กระทบ redirect)
-6. ตอบ `302` ไป `affiliateUrl` พร้อม `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`
+3. bot (user-agent ว่าง หรือมี `bot|crawler|spider|preview|facebookexternalhit|headless`) → 302 ไป `affiliateUrl` เดิม **ไม่ log ไม่มี Sub-ID**
+4. อ่าน `?a=articleId` (optional, ตรวจรูปแบบเหมือนกัน; ไม่มีจริงใน DB → null) — IP แรกของ `x-forwarded-for` → hash ด้วย SHA-256 + `CLICK_IP_SALT`, user-agent (≤512), referer (≤1024), country
+5. **สร้าง ClickLog ก่อน redirect** (Phase 8 — ต้องได้ `clickLog.id` ไปใส่ Sub-ID): `$transaction([clickLog.create, product.update({ clickCount: { increment: 1 } })])` ใน try/catch — ล้มเหลว → redirect ต่อโดยไม่มี Sub-ID (ห้ามทำให้ผู้ใช้ไปร้านไม่ได้)
+6. `appendAffiliateSubId(url, offer.platform, clickLogId, articleId)` แล้วตอบ `302` พร้อม `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`
 
 กฎ:
 - **ห้าม open redirect** — redirect ได้เฉพาะ `affiliateUrl` จาก DB เท่านั้น ห้ามรับ URL ปลายทางจาก query string
 - ใช้ `302` (ไม่ใช่ 301) เพื่อไม่ให้ browser cache และเปลี่ยนลิงก์ปลายทางได้ภายหลัง
 - ห้ามเก็บ IP ดิบ
-- กรอง bot (user-agent ที่มี `bot|crawler|spider|preview`) ด้วยการไม่บันทึก log แต่ยัง redirect ตามปกติ
+- กรอง bot ด้วยการไม่บันทึก log แต่ยัง redirect ตามปกติ
 - `affiliateUrl` ต้องผ่าน zod `.url()` และขึ้นต้นด้วย `https://` ตอนบันทึกจาก CMS
+
+## Conversion Tracking (Phase 8)
+
+ยอดขายจริงจาก Marketplace → ตาราง `AffiliateConversion` (unique `[platform, externalOrderId]`)
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `src/lib/conversions/sub-id.ts` | `buildSubId` (`c{clickLogId}-a{articleId}`, ไม่มีบทความ = `a0`), `parseSubId` (ทนต่อตัวพิมพ์/ตัวคั่นที่ Marketplace แปลง), `appendAffiliateSubId` |
+| `src/lib/conversions/normalize.ts` | สถานะ (อังกฤษ/ไทย → PENDING/APPROVED/REJECTED), แพลตฟอร์ม, เงิน (`"฿1,290.50"` → `"1290.50"`), วันเวลา (ไม่มี timezone = เวลาไทย, รองรับ พ.ศ./DD/MM/YYYY/epoch) |
+| `src/lib/conversions/csv.ts` | parser RFC 4180 (BOM, quote, `,` `;` tab), Column Mapping ด้วย alias, รวมแถวรายสินค้าเป็นออเดอร์เดียว, `buildCsv` |
+| `src/lib/conversions/ingest.ts` | `ingestConversions()` — attribution + upsert (จุดเดียวที่เขียนตารางนี้ นอกจาก action แก้มือ) |
+| `src/lib/conversions/import-csv.ts` | CSV → ingest → `ImportSummary` |
+| `src/lib/validations/conversion.ts` | `parseWebhookPayload()` (รับชื่อ field หลายแบบ), `conversionStatusSchema` |
+| `src/app/api/webhooks/conversion/route.ts` | webhook — `x-webhook-secret` เทียบแบบ constant-time กับ `CONVERSION_WEBHOOK_SECRET` (ไม่ตั้ง/สั้นกว่า 16 → 503), body ≤ 1MB, ≤ 500 รายการ, ผิดบางรายการ → 200 + `errors` |
+| `src/app/api/admin/conversions/import/route.ts` | multipart `file` + `platform` — session + `can(manageConversions)` → Origin → ≤ 5MB → UTF-8 เท่านั้น |
+| `src/app/api/admin/conversions/template/route.ts` | ไฟล์ตัวอย่าง (Sub-ID จากคลิกจริง 3 รายการล่าสุด) |
+| `src/actions/conversion.actions.ts` | `updateConversionStatus`, `deleteConversion` — แก้มือ บันทึกประวัติใน `rawPayload.manualChanges` |
+
+กฎของ `ingestConversions()`:
+- Attribution: `clickLogId` ที่ส่งตรง ?? จาก Sub-ID → ClickLog → `productId`, `articleId` (ClickLog ว่าง → ใช้ของ Sub-ID ถ้ามีจริง), `ownerId = Product.ownerId`; ไม่พบคลิก → `productId`/`articleId` ที่ส่งมาถ้ามีจริงใน DB
+- ดึง ClickLog/Product/Article แบบ batch (`in`) ห้าม query ทีละแถว; เขียนเป็น `$transaction` ชุดละ 200
+- รันซ้ำได้: ไม่เปลี่ยน = `unchanged`; ออเดอร์ที่ปิดแล้ว (APPROVED/REJECTED) ไม่ย้อนเป็น PENDING จากรายงานเก่า; APPROVED → REJECTED ได้ (clawback)
+- attribution เดิมไม่ถูกเขียนทับ (เติมเฉพาะช่องว่าง); `settledAt` = ค่าที่ส่งมา → ค่าเดิม → now (เมื่อสถานะปิดแล้ว), PENDING = null
+- CSV แบบรายสินค้า: รวมยอดเฉพาะแถวที่ไม่ถูกยกเลิก, สถานะ = มี PENDING → PENDING, มี APPROVED → APPROVED, ไม่งั้น REJECTED
+- Conversion Rate บน dashboard = ออเดอร์ (ไม่รวม REJECTED) ÷ ClickLog ทั้งหมด × 100
+
+Multi-Partner foundation: `Product.ownerId` / `Brand.ownerId` (สินค้าใหม่ = เจ้าของแบรนด์ ?? ADMIN หลัก — `resolveProductOwnerId()`), `User.partnerShareRate` (`Decimal(5,2)`, 0 = เว็บรับ 100%) — ยังไม่มี UI/การคำนวณส่วนแบ่ง

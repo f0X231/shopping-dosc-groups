@@ -42,13 +42,15 @@ src/app/
 │       └── [id]/                 บทความ — id เป็นตัวเลข เริ่มที่ 1000000
 ├── (admin)/admin/                CMS
 │   ├── login/                    หน้า login (นอก protected)
-│   └── (protected)/              requireRole() ใน layout + ทุก page: dashboard, articles, products, brands, coupons, users, account
-├── go/[productId]/route.ts       Click tracking → 302 ไปร้านที่เลือก (?offer=) หรือร้านที่ถูกที่สุด
+│   └── (protected)/              requireRole() ใน layout + ทุก page: dashboard, articles, products, conversions, brands, coupons, users, account
+├── go/[productId]/route.ts       Click tracking → สร้าง ClickLog ก่อน แล้ว 302 ไปร้าน (?offer= / ถูกที่สุด) + แนบ Sub-ID
 ├── api/search/route.ts           คำแนะนำสำหรับ InstantSearch
 ├── api/auth/[...nextauth]/       Auth.js (ลูกค้า) — cookie customer.*
 ├── api/customer/sync-preferences GET hydrate / POST batch sync ความสนใจ (rate limit 1 ครั้ง/30 วิ)
 ├── api/recommendations/          บทความ+สินค้าตามหมวด (สำหรับ "แนะนำสำหรับคุณ")
 ├── api/admin/upload/route.ts     อัปโหลดรูป (sharp → WebP)
+├── api/admin/conversions/        import (POST CSV) + template (GET) — ADMIN/EDITOR
+├── api/webhooks/conversion/      รับยอดขาย real-time (header x-webhook-secret)
 ├── uploads/[...path]/route.ts    เสิร์ฟไฟล์ที่อัปโหลด (STORAGE_DRIVER=local)
 ├── sitemap.ts  robots.ts
 ```
@@ -60,6 +62,8 @@ src/app/
 - สร้าง path ด้วย helper ใน `src/lib/seo.ts` (`articlePath`, `tagPath`, `goPath`) ห้ามประกอบ string เอง
 - ลิงก์ affiliate ทุกจุดต้องผ่าน `goPath(productId, articleId?, offerId?)` → `/go/...` และมี `rel="sponsored nofollow noopener"` ห้ามลิงก์ไป `affiliateUrl` ตรง ๆ
 - ราคา/ร้านของสินค้าอยู่ใน `ProductOffer` — `Product.price` ฯลฯ เป็นค่าสรุปที่คำนวณด้วย `recomputeProductSummary()` ห้ามเขียนตรง
+- ยอดขายจริง (`AffiliateConversion`) เข้าระบบผ่าน `ingestConversions()` (`src/lib/conversions/ingest.ts`) ที่เดียว — ทั้ง CSV และ webhook; Sub-ID สร้าง/ถอดด้วย `buildSubId`/`parseSubId`/`appendAffiliateSubId` (`src/lib/conversions/sub-id.ts`) ห้ามประกอบเอง
+- Multi-Partner: `Product.ownerId`/`Brand.ownerId` (เจ้าของ) ≠ `authorId` (ผู้สร้าง) — สินค้าใหม่ใช้ `resolveProductOwnerId()` (`src/lib/owners.ts`); ออเดอร์คัดลอก owner ของสินค้า ณ ตอนเกิดออเดอร์
 
 ## สองระบบผู้ใช้ — ห้ามปนกัน
 

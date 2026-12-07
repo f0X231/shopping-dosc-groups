@@ -60,3 +60,12 @@ export function revalidateCoupons(): void {
   revalidatePath("/shopping/coupon");
   revalidatePath("/shopping/mall/[brand]", "page");
 }
+
+/**
+ * ยอดขาย (AffiliateConversion) เปลี่ยน — กระทบเฉพาะหลังบ้าน (หน้าร้านไม่แสดงยอดขาย)
+ * หน้า admin เป็น force-dynamic อยู่แล้ว; เรียกเพื่อล้าง Router Cache ฝั่ง client หลัง action
+ */
+export function revalidateConversions(): void {
+  revalidatePath("/admin/conversions");
+  revalidatePath("/admin/dashboard");
+}

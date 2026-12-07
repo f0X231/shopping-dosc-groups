@@ -14,7 +14,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export const ROLE_DESCRIPTION: Record<Role, string> = {
   ADMIN: "ทำได้ทุกอย่าง รวมถึงจัดการบัญชีทีมงาน",
-  EDITOR: "ตรวจแก้และเผยแพร่บทความทุกชิ้น จัดการสินค้า แบรนด์ คูปอง",
+  EDITOR: "ตรวจแก้และเผยแพร่บทความทุกชิ้น จัดการสินค้า แบรนด์ คูปอง และยอดขาย",
   WRITER: "เขียน/แก้ไขฉบับร่างของตัวเอง และเพิ่มสินค้าใหม่ได้",
 };
 
@@ -33,6 +33,8 @@ export const CAN = {
   manageBrands: EDITORS,
   manageCoupons: EDITORS,
   uploadMedia: ALL,
+  /** ยอดขายจริง: ดู /admin/conversions, นำเข้า CSV, เปลี่ยนสถานะ, ตัวเลขรายได้บน dashboard */
+  manageConversions: EDITORS,
   manageUsers: ADMINS,
 } as const satisfies Record<string, readonly Role[]>;
 

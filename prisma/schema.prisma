@@ -37,6 +37,13 @@ enum Role {
   WRITER // เขียนบทความของตัวเอง (ฉบับร่าง), เพิ่มสินค้า
 }
 
+/// สถานะออเดอร์จริงจาก Marketplace (CSV / Webhook)
+enum ConversionStatus {
+  PENDING // สั่งซื้อแล้ว รอ Marketplace ยืนยัน
+  APPROVED // อนุมัติ/ชำระค่าคอมมิชชันแล้ว
+  REJECTED // ยกเลิก / คืนสินค้า / ไม่ผ่านการตรวจสอบ
+}
+
 enum DiscountType {
   PERCENT
   FIXED_AMOUNT
@@ -48,21 +55,27 @@ enum DiscountType {
 // -----------------------------------------------------------------------------
 
 model User {
-  id           Int       @id @default(autoincrement())
-  email        String    @unique @db.VarChar(254) // เก็บเป็นตัวพิมพ์เล็กเสมอ
-  name         String    @db.VarChar(120)
+  id               Int       @id @default(autoincrement())
+  email            String    @unique @db.VarChar(254) // เก็บเป็นตัวพิมพ์เล็กเสมอ
+  name             String    @db.VarChar(120)
   /// scrypt — ดู src/lib/password.ts
-  passwordHash String    @map("password_hash") @db.VarChar(255)
-  role         Role      @default(WRITER)
-  isActive     Boolean   @default(true) @map("is_active")
-  lastLoginAt  DateTime? @map("last_login_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  passwordHash     String    @map("password_hash") @db.VarChar(255)
+  role             Role      @default(WRITER)
+  isActive         Boolean   @default(true) @map("is_active")
+  lastLoginAt      DateTime? @map("last_login_at")
+  /// Multi-Partner (อนาคต): % ของค่าคอมมิชชันที่แบ่งให้เจ้าของสินค้า — 0.00 = เว็บรับ 100%
+  partnerShareRate Decimal   @default(0.00) @map("partner_share_rate") @db.Decimal(5, 2)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  articlesAuthored Article[] @relation("ArticleAuthor")
-  articlesUpdated  Article[] @relation("ArticleUpdatedBy")
-  productsCreated  Product[] @relation("ProductAuthor")
-  productsUpdated  Product[] @relation("ProductUpdatedBy")
+  articlesAuthored Article[]             @relation("ArticleAuthor")
+  articlesUpdated  Article[]             @relation("ArticleUpdatedBy")
+  productsCreated  Product[]             @relation("ProductAuthor")
+  productsUpdated  Product[]             @relation("ProductUpdatedBy")
+  /// Multi-Partner: สินค้า/แบรนด์/ยอดขายที่ผู้ใช้นี้เป็นเจ้าของ
+  productsOwned    Product[]             @relation("ProductOwner")
+  brandsOwned      Brand[]               @relation("BrandOwner")
+  conversionsOwned AffiliateConversion[] @relation("ConversionOwner")
 
   @@index([role, isActive])
   @@map("users")
@@ -108,11 +121,16 @@ model Brand {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
+  /// Multi-Partner: เจ้าของแบรนด์ (ข้อมูลเดิมผูกกับ ADMIN หลักใน migration)
+  ownerId Int?  @map("owner_id")
+  owner   User? @relation("BrandOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
   products Product[]
   articles Article[]
   coupons  Coupon[]
 
   @@index([isFeatured, sortOrder])
+  @@index([ownerId])
   @@map("brands")
 }
 
@@ -152,9 +170,10 @@ model Article {
   updatedById Int?  @map("updated_by_id")
   updatedBy   User? @relation("ArticleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  tags      ArticleTag[]
-  products  ArticleProduct[]
-  clickLogs ClickLog[]
+  tags        ArticleTag[]
+  products    ArticleProduct[]
+  clickLogs   ClickLog[]
+  conversions AffiliateConversion[]
 
   // ฟีดล่าสุด (/all-latest), sitemap
   @@index([published, publishedAt(sort: Desc)])
@@ -236,10 +255,15 @@ model Product {
   updatedById Int?  @map("updated_by_id")
   updatedBy   User? @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  offers     ProductOffer[]
-  articles   ArticleProduct[]
-  clickLogs  ClickLog[]
-  wishlistBy CustomerWishlist[]
+  /// Multi-Partner: เจ้าของสินค้า (ข้อมูลเดิมผูกกับ ADMIN หลักใน migration) — คัดลอกไปที่ AffiliateConversion.ownerId
+  ownerId Int?  @map("owner_id")
+  owner   User? @relation("ProductOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  offers      ProductOffer[]
+  articles    ArticleProduct[]
+  clickLogs   ClickLog[]
+  wishlistBy  CustomerWishlist[]
+  conversions AffiliateConversion[]
 
   @@unique([platform, sku])
   @@index([brandId, isActive])
@@ -247,6 +271,7 @@ model Product {
   @@index([isActive, clickCount(sort: Desc)])
   // catalog: เรียง/กรองตามราคาเริ่มต้น
   @@index([isActive, price])
+  @@index([ownerId])
   @@map("products")
 }
 
@@ -352,11 +377,60 @@ model ClickLog {
   offerId Int?          @map("offer_id")
   offer   ProductOffer? @relation(fields: [offerId], references: [id], onDelete: SetNull)
 
+  conversions AffiliateConversion[]
+
   @@index([productId, createdAt(sort: Desc)])
   @@index([articleId, createdAt(sort: Desc)])
   @@index([offerId])
   @@index([createdAt(sort: Desc)])
   @@map("click_logs")
+}
+
+// -----------------------------------------------------------------------------
+//  AffiliateConversion — ยอดขายจริงจาก Marketplace (CSV import / webhook)
+//  ผูกกับคลิกผ่าน Sub-ID "c{clickLogId}-a{articleId}" ที่ /go แนบไปกับลิงก์ปลายทาง
+// -----------------------------------------------------------------------------
+
+model AffiliateConversion {
+  id               Int              @id @default(autoincrement())
+  /// เลขออเดอร์จาก Shopee / Lazada / TikTok Shop
+  externalOrderId  String           @map("external_order_id") @db.VarChar(128)
+  platform         Platform
+  /// ยอดสั่งซื้อรวม (GMV)
+  orderAmount      Decimal          @map("order_amount") @db.Decimal(12, 2)
+  /// ค่าคอมมิชชันสุทธิที่ได้รับ
+  commissionAmount Decimal          @map("commission_amount") @db.Decimal(12, 2)
+  status           ConversionStatus @default(PENDING)
+  orderedAt        DateTime         @map("ordered_at")
+  settledAt        DateTime?        @map("settled_at")
+  /// ข้อมูลดิบจาก CSV / webhook ไว้ตรวจสอบย้อนหลัง
+  rawPayload       Json?            @map("raw_payload") @db.JsonB
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  /// ถอดรหัสจาก Sub-ID — คลิกถูกลบ → null (ยอดขายยังอยู่)
+  clickLogId BigInt?   @map("click_log_id")
+  clickLog   ClickLog? @relation(fields: [clickLogId], references: [id], onDelete: SetNull)
+
+  productId Int?     @map("product_id")
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  articleId Int?     @map("article_id")
+  article   Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+
+  /// เจ้าของสินค้า ณ เวลาที่เกิดออเดอร์ (Product.ownerId) — ใช้คำนวณส่วนแบ่ง Partner ในอนาคต
+  ownerId Int?  @map("owner_id")
+  owner   User? @relation("ConversionOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  // กันออเดอร์ซ้ำเมื่อ import CSV รอบใหม่ / webhook ส่งซ้ำ
+  @@unique([platform, externalOrderId])
+  // /admin/conversions กรองตามสถานะ + เรียงวันสั่งซื้อ, การ์ดสรุปใน dashboard
+  @@index([status, orderedAt(sort: Desc)])
+  // Top 5 บทความทำเงิน (groupBy articleId)
+  @@index([articleId])
+  // Top 5 สินค้าทำรายได้ (groupBy productId)
+  @@index([productId])
+  @@map("affiliate_conversions")
 }
 
 // =============================================================================

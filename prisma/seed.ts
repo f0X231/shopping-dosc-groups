@@ -249,6 +249,26 @@ async function seedDemo(): Promise<void> {
   );
 }
 
+/**
+ * Multi-Partner: สินค้า/แบรนด์ที่ยังไม่มีเจ้าของ → ผูกกับ ADMIN หลัก (เหมือน data migration
+ * ใน add_conversion_tracking_and_owner_foundation — เผื่อ DB ใหม่ที่ migrate ก่อนมี ADMIN) รันซ้ำได้
+ */
+async function backfillOwners(): Promise<void> {
+  const mainAdmin = await prisma.user.findFirst({
+    where: { role: "ADMIN" },
+    orderBy: [{ isActive: "desc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  if (!mainAdmin) return;
+  const [products, brands] = await Promise.all([
+    prisma.product.updateMany({ where: { ownerId: null }, data: { ownerId: mainAdmin.id } }),
+    prisma.brand.updateMany({ where: { ownerId: null }, data: { ownerId: mainAdmin.id } }),
+  ]);
+  if (products.count + brands.count > 0) {
+    console.log(`✓ owner: ผูกสินค้า ${products.count} / แบรนด์ ${brands.count} รายการกับ ADMIN หลัก`);
+  }
+}
+
 async function main(): Promise<void> {
   await seedCategories();
   await seedTags();
@@ -256,6 +276,7 @@ async function main(): Promise<void> {
   await seedAdmin();
   if (shouldSeedDemo()) await seedDemo();
   else console.log("• skip demo data (production)");
+  await backfillOwners();
 }
 
 main()
