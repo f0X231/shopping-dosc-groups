@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { detectImageKind, isUploadPurpose, MAX_UPLOAD_BYTES, processImage } from "@/lib/media/image";
+import { detectImageKind, isUploadPurpose, MAX_UPLOAD_BYTES, processImage, type ProcessedImage } from "@/lib/media/image";
 import { createMediaKey, getStorage } from "@/lib/media/storage";
 import { can } from "@/lib/permissions";
 import { isSameOriginRequest } from "@/lib/request-origin";
@@ -51,13 +51,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const buffer = Buffer.from(await file.arrayBuffer());
   if (!detectImageKind(buffer)) return error("รองรับเฉพาะไฟล์ JPEG, PNG, WebP, GIF หรือ AVIF", 415);
 
+  let image: ProcessedImage;
   try {
-    const image = await processImage(buffer, purpose);
+    image = await processImage(buffer, purpose);
+  } catch (e) {
+    console.error("[upload] image processing failed", e);
+    return error("ประมวลผลรูปไม่สำเร็จ — ไฟล์อาจเสียหายหรือใหญ่เกินไป", 422);
+  }
+
+  try {
     const { url } = await getStorage().put(createMediaKey("webp"), image.data, "image/webp");
     const body: UploadResponse = { url, width: image.width, height: image.height };
     return NextResponse.json(body, { status: 201 });
   } catch (e) {
-    console.error("[upload] failed", e);
-    return error("ประมวลผลรูปไม่สำเร็จ — ไฟล์อาจเสียหายหรือใหญ่เกินไป", 422);
+    // config ไม่ครบ / key ผิด / storage ล่ม — รายละเอียดอยู่ใน log ของ server เท่านั้น
+    console.error("[upload] storage failed", e);
+    return error("บันทึกรูปไปยังที่เก็บไฟล์ไม่สำเร็จ — กรุณาลองใหม่ หรือแจ้งผู้ดูแลระบบ", 502);
   }
 }

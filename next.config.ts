@@ -1,7 +1,19 @@
 import type { NextConfig } from "next";
-import { ALLOWED_IMAGE_HOSTS, ownImageHost } from "./src/lib/image-hosts";
+import { ALLOWED_IMAGE_HOSTS, ownImageHosts } from "./src/lib/image-hosts";
 
-const imageHosts = [...ALLOWED_IMAGE_HOSTS, ...(ownImageHost() ? [ownImageHost() as string] : [])];
+const imageHosts = [...ALLOWED_IMAGE_HOSTS, ...ownImageHosts()];
+
+// S3_PUBLIC_URL ต้องมีตอน build: ใช้ใน remotePatterns และฝังให้ client component (ดู env ด้านล่าง)
+const s3PublicUrl = process.env.S3_PUBLIC_URL;
+const usesS3 = ["s3", "r2"].includes((process.env.STORAGE_DRIVER ?? "").toLowerCase());
+if (usesS3 && !s3PublicUrl) {
+  throw new Error("STORAGE_DRIVER=s3 ต้องตั้ง S3_PUBLIC_URL ก่อน build (โดเมนรูปถูกฝังตอน build)");
+}
+if (s3PublicUrl && (!URL.canParse(s3PublicUrl) || new URL(s3PublicUrl).protocol !== "https:" || /[?#]/.test(s3PublicUrl))) {
+  throw new Error(
+    `S3_PUBLIC_URL ไม่ถูกต้อง: "${s3PublicUrl}" — ต้องเป็น https เช่น https://<project-ref>.supabase.co/storage/v1/object/public/<bucket>`,
+  );
+}
 
 // NEXT_PUBLIC_SITE_URL ถูกฝังตอน build (canonical, sitemap, robots, JSON-LD, metadataBase)
 // ค่าผิดรูปแบบ → หยุด build พร้อมข้อความชัดเจน (แทนที่จะพังตอน new URL() ใน layout)
@@ -44,6 +56,10 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
   reactStrictMode: true,
+
+  // isAllowedImageUrl() ทำงานใน client component ด้วย (พรีวิวรูปใน CMS) — ค่านี้เป็น URL สาธารณะ ไม่ใช่ความลับ
+  // ห้ามเพิ่ม S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY ที่นี่ (จะหลุดไปใน JS ของ browser)
+  env: s3PublicUrl ? { S3_PUBLIC_URL: s3PublicUrl } : {},
 
   images: {
     formats: ["image/avif", "image/webp"],

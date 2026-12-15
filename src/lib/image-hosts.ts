@@ -19,15 +19,24 @@ export const ALLOWED_IMAGE_HOSTS: readonly string[] = [
   "lh3.googleusercontent.com",
 ];
 
-/** CDN ของเว็บเราเอง (ตั้งใน .env) */
-export function ownImageHost(): string | null {
-  const raw = process.env.NEXT_PUBLIC_IMAGE_HOST;
-  if (!raw) return null;
-  try {
-    return new URL(raw).hostname;
-  } catch {
-    return null;
+/**
+ * โดเมนรูปของเว็บเราเอง (ตั้งใน .env) — เฉพาะ host ที่ระบุ ไม่ใช้ wildcard "*.supabase.co"
+ * เพราะจะอนุญาตรูปจากโปรเจกต์ Supabase ของใครก็ได้
+ *   S3_PUBLIC_URL          ที่เก็บรูปเมื่อ STORAGE_DRIVER=s3 (next.config.ts ฝังค่าให้ client component อ่านได้)
+ *   NEXT_PUBLIC_IMAGE_HOST CDN อื่นเพิ่มเติม (ไม่บังคับ)
+ * ต้องอ้าง process.env.X ตรง ๆ — Next แทนค่าตอน build เฉพาะรูปแบบนี้
+ */
+export function ownImageHosts(): string[] {
+  const hosts = new Set<string>();
+  for (const raw of [process.env.S3_PUBLIC_URL, process.env.NEXT_PUBLIC_IMAGE_HOST]) {
+    if (!raw) continue;
+    try {
+      hosts.add(new URL(raw).hostname);
+    } catch {
+      // ค่าผิดรูปแบบ = ไม่อนุญาต (S3_PUBLIC_URL ถูกตรวจใน next.config.ts แล้ว)
+    }
   }
+  return [...hosts];
 }
 
 function hostMatches(hostname: string, pattern: string): boolean {
@@ -56,8 +65,7 @@ export function isAllowedImageUrl(value: string): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:") return false;
-    const own = ownImageHost();
-    return (own !== null && url.hostname === own) || ALLOWED_IMAGE_HOSTS.some((p) => hostMatches(url.hostname, p));
+    return ownImageHosts().includes(url.hostname) || ALLOWED_IMAGE_HOSTS.some((p) => hostMatches(url.hostname, p));
   } catch {
     return false;
   }

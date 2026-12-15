@@ -113,7 +113,10 @@
 
 **อัปโหลดรูป**
 - [x] `sharp` 0.35: หมุนตาม EXIF → ย่อตาม purpose → WebP q82 → ตัด EXIF/GPS; จำกัด 5MB; ตรวจ magic bytes (ไม่รับ SVG); กัน decompression bomb
-- [x] `POST /api/admin/upload` (session + สิทธิ์ + ตรวจ Origin) → `StorageDriver` (local เป็นค่าเริ่มต้น / โครง S3-R2 พร้อมขั้นตอนเปิดใช้)
+- [x] `POST /api/admin/upload` (session + สิทธิ์ + ตรวจ Origin) → `StorageDriver` (local เป็นค่าเริ่มต้น / S3-Compatible)
+- [x] S3 driver (Supabase Storage / R2 / S3): `@aws-sdk/client-s3` + `forcePathStyle`, `S3_PUBLIC_URL` ใช้ร่วมกันใน `next/image`, validation และ client — ทดสอบกับ S3 จำลองในเครื่อง
+- [x] ทดสอบ S3 driver กับ Supabase Storage จริง (PUT → เปิดผ่าน URL สาธารณะ → DELETE)
+- [ ] ทดสอบอัปโหลดผ่านหน้า `/admin` บน Vercel
 - [x] ไฟล์ local เก็บที่ `UPLOAD_DIR` (`./uploads`) และเสิร์ฟผ่าน `/uploads/[...path]` (key ต้องตรง pattern uuid — กัน path traversal)
 - [x] `ImageUploader` (ลากวาง/แตะเลือก/progress/พรีวิว/ใช้ URL แทน) ในรูปปกบทความ, สินค้า, โลโก้+แบนเนอร์แบรนด์ และปุ่ม "อัปโหลดรูปภาพ" ใน toolbar ของ Tiptap
 - [x] `image-hosts.ts`: path ภายในอนุญาตเฉพาะ `/uploads/YYYY/MM/<uuid>.webp` และ `/images/...`
@@ -326,7 +329,8 @@
 - Rate limit การ login เก็บใน memory ของ process — รีสตาร์ตแล้วรีเซ็ต และไม่แชร์ข้ามหลาย instance (ถ้า scale ออกให้ย้ายไป DB/Redis)
 - `npm run start` (production) ตั้ง cookie แบบ `Secure` — ใช้กับ http://localhost ได้ใน Chrome/Firefox แต่ Safari อาจไม่ส่ง cookie; ใช้ `npm run dev` หรือ https
 - การแก้สินค้า/แบรนด์จะ revalidate หน้าบทความ/หน้าแบรนด์ "ทั้งหมด" (pattern path) — ถูกต้องแต่ทำให้ cache หลุดทั้งชุด; ถ้าบทความเยอะมากค่อยทำแบบเจาะจง
-- รูปที่อัปโหลด (`STORAGE_DRIVER=local`) อยู่ใน `UPLOAD_DIR` บนเครื่อง server — ต้อง backup เอง และใช้ไม่ได้กับ hosting ที่ลบ disk ทุก deploy (เช่น serverless) → เปิดใช้ R2/S3 ตาม `src/lib/media/s3-storage.ts` (ต้อง `npm install @aws-sdk/client-s3`)
+- รูปที่อัปโหลด (`STORAGE_DRIVER=local`) อยู่ใน `UPLOAD_DIR` บนเครื่อง server — ต้อง backup เอง และใช้ไม่ได้กับ hosting ที่ลบ disk ทุก deploy (เช่น serverless) → ใช้ `STORAGE_DRIVER=s3` (ดู README "เก็บรูปบน Supabase Storage"); รูปเดิมใน `uploads/` ไม่ถูกย้ายให้อัตโนมัติ
+- Vercel จำกัด request body ที่ 4.5MB — รูป 4.5–5MB และไฟล์ CSV ที่ใหญ่กว่านั้นจะถูกปฏิเสธ (413) ก่อนถึงโค้ดเรา; ถ้าต้องรองรับให้ลดขนาดฝั่ง client หรืออัปโหลดตรงด้วย presigned URL
 - ยังไม่มีตาราง Media: ไฟล์รูปเก่าไม่ถูกลบเมื่อเปลี่ยนรูปหรือลบบทความ
 - ไม่ได้ใช้ `public/uploads/` ตามที่ระบุไว้ เพราะ `next start` ไม่เสิร์ฟไฟล์ที่เพิ่มใน `public/` หลัง build — ใช้ `./uploads` + route `/uploads/[...path]` แทน (URL ยังเป็น `/uploads/...`)
 - `beforeunload` เตือนเฉพาะการปิดแท็บ/รีเฟรช — การคลิกลิงก์ภายใน (Next `<Link>`) ในหน้าแก้ไขบทความจะไม่เตือน
@@ -335,6 +339,8 @@
 - ID ของ Article/Product อาจกระโดด (เช่น 1000002 → 1000004) เมื่อ transaction ถูก rollback — เป็นพฤติกรรมปกติของ PostgreSQL sequence
 
 ## Changelog
+
+- **2026-12-15** — เปิดใช้ S3 storage (Supabase Storage เป็นหลัก) สำหรับ deploy บน Vercel: `S3Storage` ด้วย `@aws-sdk/client-s3`, ฝัง/ตรวจ `S3_PUBLIC_URL` ตอน build, แยก error ของ storage (502) ออกจากรูปเสีย (422), `.env.example` + README; tsc/lint/build ผ่าน; ทดสอบ upload ผ่าน HTTP กับ S3 จำลอง และทดสอบ driver กับ Supabase จริง
 
 - **2026-12-07** — Phase 9 เสร็จ (System Audit): security headers + HSTS, `npm audit fix` (5 → 3 เหลือ `effect` ของ Prisma CLI), ปิดช่องรั่ว `passwordHash`/`googleId` ในโปรไฟล์ลูกค้า, `isSameOriginRequest()` (แก้ 500 จาก `Origin: null`), CSV formula injection, sanitize URL ใน Tiptap renderer + `/go`, Data Cache (`cachedQuery` + `invalidateTags`), index จาก audit, standalone output + launcher (`AUTH_URL`, `UPLOAD_DIR`), SearchDialog แบบ dynamic, `priority`/`sizes` ของรูป, ตรวจ `NEXT_PUBLIC_SITE_URL` ตอน build; prisma validate/tsc/lint/build ผ่าน; ทดสอบบน standalone ผ่าน HTTP
 

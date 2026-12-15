@@ -121,8 +121,13 @@ cp .env.example .env
 | `SESSION_SECRET` | secret สำหรับเข้ารหัส session cookie (≥ 32 ตัว) — สร้างด้วย `openssl rand -base64 48` |
 | `AUTH_SECRET` | secret ของระบบสมาชิกลูกค้า (Auth.js) — คนละค่ากับ `SESSION_SECRET`; สร้างด้วย `npx auth secret` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | (ไม่บังคับ) เปิดปุ่ม "ดำเนินการต่อด้วย Google" — redirect URI: `<เว็บ>/api/auth/callback/google` |
-| `STORAGE_DRIVER` | ที่เก็บรูปที่อัปโหลด: `local` (ค่าเริ่มต้น) หรือ `s3` (R2/S3 — ดู `src/lib/media/s3-storage.ts`) |
+| `STORAGE_DRIVER` | ที่เก็บรูปที่อัปโหลด: `local` (ค่าเริ่มต้น) หรือ `s3` (Supabase Storage / R2 / S3 — จำเป็นบน Vercel) |
 | `UPLOAD_DIR` | โฟลเดอร์เก็บรูปเมื่อใช้ `local` (ค่าเริ่มต้น `uploads`) — บน production ต้องเป็น disk ที่ไม่หายเมื่อ deploy |
+| `S3_BUCKET` | (`s3`) ชื่อ bucket — ต้องเป็น Public bucket |
+| `S3_ENDPOINT` | (`s3`) S3 endpoint เช่น `https://<project-ref>.storage.supabase.co/storage/v1/s3` |
+| `S3_REGION` | (`s3`) region ของโปรเจกต์ Supabase เช่น `ap-southeast-1` (R2 ใช้ `auto`) |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | (`s3`) S3 access key — ใช้ฝั่ง server เท่านั้น |
+| `S3_PUBLIC_URL` | (`s3`) URL สาธารณะของ bucket เช่น `https://<project-ref>.supabase.co/storage/v1/object/public/<bucket>` — ถูกฝังตอน build |
 | `CONVERSION_WEBHOOK_SECRET` | secret ของ webhook ยอดขาย (≥ 16 ตัว, ไม่ตั้ง = webhook ปิด) — สร้างด้วย `openssl rand -hex 32` |
 
 ### 3. สร้างฐานข้อมูล
@@ -178,6 +183,33 @@ npm run start                    # = node scripts/start-standalone.mjs (PORT=300
 | `.env` | `start-standalone.mjs` โหลด `.env.production.local` → `.env.local` → `.env.production` → `.env` (ค่าใน environment จริงมาก่อนเสมอ); **Next คัดลอก `.env` เข้า `.next/standalone/` ด้วย — ห้ามเผยแพร่โฟลเดอร์นี้หรือ build image ที่เปิดสาธารณะ** |
 | Reverse proxy | ส่ง `Host` หรือ `X-Forwarded-Host` เป็นโดเมนจริง (ใช้ตรวจ Origin ของการอัปโหลด/นำเข้า CSV/sync) และทำ TLS ที่ proxy |
 | Cache | ISR + Data Cache อยู่ใน `.next/cache` บน disk ของเครื่อง — รันหลาย instance แต่ละตัวมี cache ของตัวเอง (ดู Known Issues ใน `PROGRESS.md`) |
+
+### เก็บรูปบน Supabase Storage (จำเป็นบน Vercel)
+
+disk ของ Vercel ไม่ถาวร จึงใช้ `STORAGE_DRIVER=local` ไม่ได้ ให้เก็บรูปบน Supabase Storage ผ่าน S3-Compatible API แทน:
+
+1. Supabase Dashboard → **Storage** → สร้าง bucket (เช่น `media`) และเปิด **Public bucket**
+2. หน้าตั้งค่า S3 ของ Storage → เปิด **S3 protocol** คัดลอก Endpoint กับ Region แล้วสร้าง access key (secret แสดงครั้งเดียว)
+3. ตั้ง Environment Variables ใน Vercel (Project → Settings):
+
+   ```bash
+   STORAGE_DRIVER="s3"
+   S3_BUCKET="media"
+   S3_ENDPOINT="https://<project-ref>.storage.supabase.co/storage/v1/s3"
+   S3_REGION="ap-southeast-1"
+   S3_ACCESS_KEY_ID="..."
+   S3_SECRET_ACCESS_KEY="..."
+   S3_PUBLIC_URL="https://<project-ref>.supabase.co/storage/v1/object/public/media"
+   ```
+4. Deploy ใหม่ แล้วลองอัปโหลดรูปใน `/admin`
+
+ข้อควรรู้:
+- **`S3_PUBLIC_URL` ถูกฝังตอน build** (โดเมนของ `next/image` และการตรวจ URL ใน CMS) — เปลี่ยนค่าแล้วต้อง redeploy; `STORAGE_DRIVER=s3` แต่ไม่ตั้งค่านี้ หรือไม่ใช่ `https` → build จะหยุดพร้อมข้อความ
+- อนุญาตเฉพาะ host ใน `S3_PUBLIC_URL` ไม่ใช่ `*.supabase.co` ทั้งหมด (กันรูปจากโปรเจกต์ของคนอื่น)
+- S3 access key ของ Supabase มีสิทธิ์เต็มทุก bucket และข้าม RLS — ห้าม commit และห้ามใช้ชื่อตัวแปรที่ขึ้นต้นด้วย `NEXT_PUBLIC_`
+- Vercel จำกัด request body ที่ 4.5MB — รูปที่ใหญ่กว่านั้นจะถูกปฏิเสธแม้ระบบตั้งไว้ที่ 5MB
+- รูปเดิมใน `uploads/` ไม่ถูกย้ายให้อัตโนมัติ (URL ในฐานข้อมูลยังเป็น `/uploads/...`)
+- อัปโหลดไม่สำเร็จ (502): ดู log `[upload] storage failed` ใน Vercel — มักเกิดจาก region, key หรือชื่อ bucket ไม่ตรง
 
 ## การใช้งานระบบหลังบ้าน (/admin)
 

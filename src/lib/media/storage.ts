@@ -6,7 +6,7 @@ import { S3Storage } from "./s3-storage";
 /**
  * ที่เก็บไฟล์ — เลือกด้วย STORAGE_DRIVER ใน .env
  *   local (ค่าเริ่มต้น) → ไฟล์ในเครื่อง (UPLOAD_DIR) เสิร์ฟผ่าน /uploads/[...path]
- *   s3                 → Cloudflare R2 / AWS S3 (ดู s3-storage.ts)
+ *   s3                 → S3-Compatible: Supabase Storage / Cloudflare R2 / AWS S3 (ดู s3-storage.ts)
  */
 export interface StorageDriver {
   readonly name: string;

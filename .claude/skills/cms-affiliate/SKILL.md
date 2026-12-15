@@ -133,7 +133,7 @@ export type ActionResult<T = void> =
 | `src/lib/media/image.ts` | ตรวจ magic bytes (JPEG/PNG/WebP/GIF/AVIF — **ไม่รับ SVG**), `processImage()` ด้วย sharp |
 | `src/lib/media/storage.ts` | `StorageDriver` + `getStorage()` เลือกตาม `STORAGE_DRIVER` (`local` / `s3`) |
 | `src/lib/media/local-storage.ts` | เขียนไฟล์ที่ `UPLOAD_DIR` (ค่าเริ่มต้น `./uploads`) |
-| `src/lib/media/s3-storage.ts` | โครงสำหรับ R2/S3 (ยังไม่เปิดใช้ — มีขั้นตอนในไฟล์) |
+| `src/lib/media/s3-storage.ts` | S3-Compatible (Supabase/R2/S3) ด้วย `@aws-sdk/client-s3`, `forcePathStyle: true`; `S3_PUBLIC_URL` ถูกฝังตอน build ผ่าน `env` ใน `next.config.ts` (client ใช้ใน `isAllowedImageUrl()`) |
 | `src/app/uploads/[...path]/route.ts` | เสิร์ฟไฟล์ local (`Cache-Control: immutable`) |
 | `src/components/admin/ImageUploader.tsx` | ลากวาง/แตะเลือก (มือถือ), progress, พรีวิว, ใช้ URL แทนได้ |
 
@@ -142,7 +142,7 @@ export type ActionResult<T = void> =
 - **ห้ามเก็บไฟล์อัปโหลดใน `public/`** — production server (standalone) เสิร์ฟเฉพาะไฟล์ใน `public/` ที่คัดลอกไว้ตอน build
 - `UPLOAD_DIR` แบบ relative ถูกแปลงเป็น absolute จาก root โปรเจกต์โดย `scripts/start-standalone.mjs` (standalone server `chdir` เข้า `.next/standalone`)
 - Route handler ที่รับ POST พร้อม cookie (upload, import CSV, sync-preferences) ต้องผ่าน `isSameOriginRequest()` (`src/lib/request-origin.ts`) — Origin ว่าง = ผ่าน, `null`/ต่างโดเมน = 403
-- `UPLOAD_DIR` ต้องเป็น persistent disk บน production (container ที่ลบทิ้งทุก deploy = รูปหาย → ใช้ R2/S3)
+- `UPLOAD_DIR` ต้องเป็น persistent disk บน production (container ที่ลบทิ้งทุก deploy = รูปหาย → ใช้ `STORAGE_DRIVER=s3`)
 - path ภายในที่ `isAllowedImageUrl()` ยอมรับ: `/uploads/YYYY/MM/<uuid>.webp` และ `/images/...` เท่านั้น
 - ไม่มีตาราง Media / ไม่ลบไฟล์อัตโนมัติเมื่อเปลี่ยนรูป (ไฟล์เก่ายังอยู่ใน `UPLOAD_DIR`)
 

@@ -41,7 +41,9 @@ export function uploadImage(
           ? body.error
           : xhr.status === 401
             ? "หมดเวลาเข้าสู่ระบบ กรุณา login ใหม่"
-            : "อัปโหลดไม่สำเร็จ";
+            : xhr.status === 413
+              ? "ไฟล์ใหญ่เกินที่เซิร์ฟเวอร์รับได้ — ลดขนาดรูปแล้วลองใหม่" // host ตัดก่อนถึง route (เช่น Vercel 4.5MB)
+              : "อัปโหลดไม่สำเร็จ";
       reject(new Error(message));
     };
     xhr.onerror = () => reject(new Error("เชื่อมต่อไม่ได้ กรุณาลองใหม่"));
