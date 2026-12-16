@@ -184,6 +184,23 @@ npm run start                    # = node scripts/start-standalone.mjs (PORT=300
 | Reverse proxy | ส่ง `Host` หรือ `X-Forwarded-Host` เป็นโดเมนจริง (ใช้ตรวจ Origin ของการอัปโหลด/นำเข้า CSV/sync) และทำ TLS ที่ proxy |
 | Cache | ISR + Data Cache อยู่ใน `.next/cache` บน disk ของเครื่อง — รันหลาย instance แต่ละตัวมี cache ของตัวเอง (ดู Known Issues ใน `PROGRESS.md`) |
 
+### ฐานข้อมูลบน Vercel (Neon PostgreSQL)
+
+`next build` ต้องต่อฐานข้อมูลได้ เพราะหน้าแรก, คูปอง, แบรนด์ และ sitemap ถูกสร้างเป็น HTML ตั้งแต่ตอน build (ISR เพื่อ SEO)
+
+1. สร้างตารางใน Neon ก่อน deploy ครั้งแรก และทุกครั้งที่มี migration ใหม่ — รันจากเครื่องของคุณด้วย **Direct connection** (host ที่ไม่มี `-pooler`):
+
+   ```bash
+   DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require" npx prisma migrate deploy
+   ```
+2. Vercel → Settings → Environment Variables → ตั้ง `DATABASE_URL` เป็น **Pooled connection** (host มี `-pooler`)
+   - วางเฉพาะ URL ไม่ต้องมีเครื่องหมายคำพูดหรือคำสั่ง `psql`
+   - เลือก environment ให้ตรงกับที่ deploy: branch หลักใช้ **Production**, branch อื่นใช้ **Preview**
+   - ถ้า Import ทั้งไฟล์ `.env` ต้องแก้ค่านี้ด้วย เพราะใน `.env` ของเครื่องเป็น `localhost`
+3. Redeploy — ค่าที่แก้มีผลกับ deployment ใหม่เท่านั้น
+
+`Can't reach database server at 127.0.0.1:5432` = build ได้รับ `DATABASE_URL` ที่เป็น `localhost` (`src/lib/prisma.ts` จะหยุดพร้อมบอกว่า environment ไหนตั้งผิด)
+
 ### เก็บรูปบน Supabase Storage (จำเป็นบน Vercel)
 
 disk ของ Vercel ไม่ถาวร จึงใช้ `STORAGE_DRIVER=local` ไม่ได้ ให้เก็บรูปบน Supabase Storage ผ่าน S3-Compatible API แทน:

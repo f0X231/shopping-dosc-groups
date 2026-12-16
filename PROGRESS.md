@@ -340,6 +340,8 @@
 
 ## Changelog
 
+- **2026-12-16** — แก้ build บน Vercel: `src/lib/prisma.ts` ตรวจ `DATABASE_URL` (รูปแบบผิด / ชี้ localhost บน Vercel → หยุดพร้อมสาเหตุ), `sslmode=require` → `verify-full` สำหรับ Neon, README หัวข้อ Neon; คง ISR ของหน้าแรก/คูปอง/แบรนด์/sitemap ไว้ (build ต้องต่อ DB ได้); tsc/lint/build ผ่านกับ DB ชั่วคราว (ยังไม่ได้ deploy จริงกับ Neon)
+
 - **2026-12-15** — เปิดใช้ S3 storage (Supabase Storage เป็นหลัก) สำหรับ deploy บน Vercel: `S3Storage` ด้วย `@aws-sdk/client-s3`, ฝัง/ตรวจ `S3_PUBLIC_URL` ตอน build, แยก error ของ storage (502) ออกจากรูปเสีย (422), `.env.example` + README; tsc/lint/build ผ่าน; ทดสอบ upload ผ่าน HTTP กับ S3 จำลอง และทดสอบ driver กับ Supabase จริง
 
 - **2026-12-07** — Phase 9 เสร็จ (System Audit): security headers + HSTS, `npm audit fix` (5 → 3 เหลือ `effect` ของ Prisma CLI), ปิดช่องรั่ว `passwordHash`/`googleId` ในโปรไฟล์ลูกค้า, `isSameOriginRequest()` (แก้ 500 จาก `Origin: null`), CSV formula injection, sanitize URL ใน Tiptap renderer + `/go`, Data Cache (`cachedQuery` + `invalidateTags`), index จาก audit, standalone output + launcher (`AUTH_URL`, `UPLOAD_DIR`), SearchDialog แบบ dynamic, `priority`/`sizes` ของรูป, ตรวจ `NEXT_PUBLIC_SITE_URL` ตอน build; prisma validate/tsc/lint/build ผ่าน; ทดสอบบน standalone ผ่าน HTTP
